@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', model: 'weizuo.model'};
 const tones = ['peach', 'green', 'lilac', 'blue', 'yellow', 'rose'];
 const draft = $('draft');
+const personaVersion = new URL(import.meta.url).search;
 let key = '';
 let model = 'deepseek-flash';
 let roles = [];
@@ -11,6 +12,7 @@ let messages = [];
 let editing;
 let active;
 let discussion = false;
+let groupPersona = '';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -255,7 +257,8 @@ async function speak(role, history, target, follow, turn) {
   const signal = AbortSignal.any([turn.controller.signal, AbortSignal.timeout(75000)]);
   const publicMessages = history.slice(-24).map(({name, text, replyTo}) => ({name, text, replyTo}));
   const system = [
-    '你是公共聊天室里的一位成员，名字是' + role.name + '。请用中文自然、简短地说一两句话，只写你的发言正文。',
+    '你是公共聊天室里的一位成员，名字是' + role.name + '。用中文接话。',
+    groupPersona,
     '人设：' + role.persona,
     '你的长期记忆：' + (role.memory || '暂无')
   ].join('\n');
@@ -347,24 +350,32 @@ async function send(event) {
 }
 
 async function loadPersona(name) {
-  const response = await fetch('./roles/' + encodeURIComponent(name) + '.md');
+  const response = await fetch('./roles/' + encodeURIComponent(name) + '.md' + personaVersion);
   if (!response.ok) throw new Error('角色文件加载失败。');
   return (await response.text()).trim();
 }
 
+async function matchesOldPreset(persona, preset) {
+  if (persona === preset.previousPersona) return true;
+  const bytes = new TextEncoder().encode(persona.replaceAll('\r\n', '\n'));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hash === preset.previousPersonaHash;
+}
+
 async function loadRoles() {
   const saved = localStorage.getItem(storage.roles);
-  const response = await fetch('./roles.json');
+  const response = await fetch('./roles.json' + personaVersion);
   const roster = await response.json();
   if (!saved) {
-    return Promise.all(roster.map(async ({previousPersona, ...role}) => ({
+    return Promise.all(roster.map(async ({previousPersona, previousPersonaHash, ...role}) => ({
       ...role, persona: await loadPersona(role.name), memory: ''
     })));
   }
   const presets = new Map(roster.map((role) => [role.id, role]));
   return Promise.all(JSON.parse(saved).map(async (role) => {
     const preset = presets.get(role.id);
-    if (!preset || role.persona.trim() !== preset.previousPersona) return role;
+    if (!preset || !(await matchesOldPreset(role.persona.trim(), preset))) return role;
     return {...role, persona: await loadPersona(preset.name)};
   }));
 }
@@ -424,7 +435,7 @@ try {
   key = localStorage.getItem(storage.key) ?? '';
   model = localStorage.getItem(storage.model) ?? 'deepseek-flash';
   messages = JSON.parse(localStorage.getItem(storage.chat) ?? '[]');
-  roles = await loadRoles();
+  [roles, groupPersona] = await Promise.all([loadRoles(), loadPersona('_group')]);
   renderMembers();
   $('empty').hidden = Boolean(messages.length);
   messages.forEach(showMessage);
