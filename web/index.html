@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=20261210-attachments">
+<link rel="stylesheet" href="./style.css?v=20261210-continuous">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -47,6 +47,7 @@
       <div class="tools">
         <button type="button" id="at" aria-controls="mentions" aria-expanded="false">@ 点名</button>
         <button type="button" id="debate" aria-pressed="false">◌ 讨论</button>
+        <button type="button" id="continuous" aria-haspopup="dialog" disabled>持续讨论</button>
         <button type="button" id="stop" hidden>停止生成</button>
         <span></span>
         <button id="send" type="submit" disabled>发送</button>
@@ -61,6 +62,21 @@
     <div class="dialoghead"><h2 id="delete-chat-title">删除会话？</h2></div>
     <p id="delete-chat-detail" class="detail"></p>
     <div class="dialog-actions"><button type="button" class="close" autofocus>取消</button><button type="submit" class="danger">删除会话</button></div>
+  </form>
+</dialog>
+<dialog id="continuous-dialog" aria-labelledby="continuous-title">
+  <form id="continuous-form">
+    <div class="dialoghead"><h2 id="continuous-title">持续讨论</h2><button type="button" class="icon close" aria-label="关闭持续讨论设置">×</button></div>
+    <label for="continuous-topic">辩题</label>
+    <textarea id="continuous-topic" rows="3" maxlength="4000" placeholder="例如：过程和结果哪个更重要？" required></textarea>
+    <fieldset id="continuous-speakers"><legend>参与角色（至少两位）</legend><div id="continuous-members"></div></fieldset>
+    <label for="continuous-limit">发言次数</label>
+    <select id="continuous-limit">
+      <option value="3">每人 3 次</option><option value="6">每人 6 次</option><option value="0">直到手动停止</option>
+    </select>
+    <p class="detail">角色按列表顺序接话。每条发言会调用一次 DeepSeek，可随时停止。</p>
+    <p id="continuous-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="submit" class="primary">开始讨论</button></div>
   </form>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
@@ -99,6 +115,7 @@
   <div class="log-controls">
     <label class="check"><input id="log-thinking" type="checkbox"> 后续请求开启思考</label>
     <label class="log-filter" for="log-role">查看角色<select id="log-role"><option value="">全部角色</option></select></label>
+    <button id="stop-log-discussion" type="button" hidden>停止讨论</button>
   </div>
   <p class="detail">日志保存在此浏览器。思考可能增加等待时间和用量，页面展示 DeepSeek 返回的内容。较早的日志会随本地空间上限滚动清理。</p>
   <p id="log-notice" class="form-error" role="status"></p>
@@ -120,5 +137,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261210-attachments"></script>
+<script type="module" src="./app.js?v=20261210-continuous"></script>
 </body></html>

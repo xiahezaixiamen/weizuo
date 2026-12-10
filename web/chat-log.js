@@ -62,7 +62,9 @@ function render() {
     const calls = round.calls.filter((call) => !filter.value || call.role === filter.value);
     if (!calls.length) continue;
     const body = dom('div', undefined, 'log-round-body');
-    body.append(dom('small', round.model), dom('p', round.message, 'log-text'), ...calls.map((call) => showCall(call, openIds)));
+    body.append(dom('small', round.model), dom('p', round.message, 'log-text'));
+    if (round.omitted) body.append(dom('small', '本轮较早的 ' + round.omitted + ' 条请求日志已滚动清理。'));
+    body.append(...calls.map((call) => showCall(call, openIds)));
     const title = date.format(round.time) + ' · ' + round.message.replace(/\s+/gu, ' ').slice(0, 44);
     rows.push(section(title, body, round.id, openIds));
   }
@@ -75,6 +77,14 @@ function save() {
   let serialized = JSON.stringify(rounds);
   while (serialized.length > MAX_LOG_CHARS && rounds.length > 1) {
     rounds.shift();
+    serialized = JSON.stringify(rounds);
+  }
+  const recent = rounds[0];
+  while (recent && serialized.length > MAX_LOG_CHARS) {
+    const index = recent.calls.findIndex((call, i) => i < recent.calls.length - 1 && call.status !== 'pending');
+    if (index === -1) break;
+    recent.calls.splice(index, 1);
+    recent.omitted = (recent.omitted ?? 0) + 1;
     serialized = JSON.stringify(rounds);
   }
   try {

@@ -79,6 +79,7 @@ textarea { resize:vertical; min-height:3rem; }
 .tools button { font-size:.875rem; padding:.42rem .65rem; white-space:nowrap; }
 .tools span { flex:1; }
 .tools [aria-pressed=true] { background:#e5efdf; border-color:#95b39a; }
+#stop { color:#8a3734; }
 #send, .primary { color:#fff; background:var(--green); border-color:var(--green); }
 .danger { margin-left:auto; color:#fff; background:#8a3734; border-color:#8a3734; }
 #delete-chat-detail { overflow-wrap:anywhere; }
@@ -101,6 +102,10 @@ dialog label { font-size:.875rem; font-weight:650; }
 .key-field button { flex:none; }
 .fields { display:grid; gap:.65rem; grid-template-columns:1fr 1fr; }
 .fields input { margin-top:.25rem; }
+#continuous-speakers { min-width:0; margin:0; padding:.35rem .65rem .55rem; border:1px solid var(--line); border-radius:9px; }
+#continuous-speakers legend { padding:0 .2rem; font-size:.875rem; font-weight:650; }
+#continuous-members { display:grid; grid-template-columns:repeat(auto-fit, minmax(6.25rem, 1fr)); gap:.35rem .7rem; }
+#continuous-members label { overflow-wrap:anywhere; }
 @media (min-width: 701px) { #shade { display:none !important; } }
 @media (max-width:700px) {
   body { display:block; }
@@ -131,6 +136,7 @@ dialog label { font-size:.875rem; font-weight:650; }
 @media (max-width:480px) {
   .top { flex-wrap:wrap; }
   .top-actions { flex-basis:100%; justify-content:flex-end; }
+  .tools { flex-wrap:wrap; }
 }
 #log-dialog { width:min(760px, calc(100% - 1.5rem)); }
 .log-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; margin:.8rem 0; }
