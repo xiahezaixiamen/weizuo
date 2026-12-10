@@ -324,14 +324,26 @@ async function send(event) {
   }
 }
 
+async function loadPersona(name) {
+  const response = await fetch('./roles/' + encodeURIComponent(name) + '.md');
+  if (!response.ok) throw new Error('角色文件加载失败。');
+  return (await response.text()).trim();
+}
+
 async function loadRoles() {
   const saved = localStorage.getItem(storage.roles);
-  if (saved) return JSON.parse(saved);
-  const roster = await fetch('./roles.json').then((res) => res.json());
-  return Promise.all(roster.map(async (role) => {
-    const response = await fetch('./roles/' + encodeURIComponent(role.name) + '.md');
-    if (!response.ok) throw new Error('角色文件加载失败。');
-    return {...role, persona: await response.text(), memory: ''};
+  const response = await fetch('./roles.json');
+  const roster = await response.json();
+  if (!saved) {
+    return Promise.all(roster.map(async ({previousPersona, ...role}) => ({
+      ...role, persona: await loadPersona(role.name), memory: ''
+    })));
+  }
+  const presets = new Map(roster.map((role) => [role.id, role]));
+  return Promise.all(JSON.parse(saved).map(async (role) => {
+    const preset = presets.get(role.id);
+    if (!preset || role.persona.trim() !== preset.previousPersona) return role;
+    return {...role, persona: await loadPersona(preset.name)};
   }));
 }
 
