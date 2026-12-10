@@ -5,6 +5,7 @@ const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', 
 const tones = ['peach', 'green', 'lilac', 'blue', 'yellow', 'rose'];
 const draft = $('draft');
 const personaVersion = new URL(import.meta.url).search;
+const replyDelayLine = /^回复延迟[：:][ \t]*(\d+(?:\.\d+)?)[ \t]*[-–—~～][ \t]*(\d+(?:\.\d+)?)[ \t]*秒[ \t]*\r?$/m;
 let key = '';
 let model = 'deepseek-flash';
 let roles = [];
@@ -251,6 +252,42 @@ function updateActivity(turn) {
   report([typing && typing + ' 正在输入…', ...turn.failures].filter(Boolean).join('  '));
 }
 
+function waitForReply(milliseconds, signal) {
+  signal.throwIfAborted();
+  if (milliseconds <= 0) return;
+  return new Promise((resolve, reject) => {
+    function stop() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }, milliseconds);
+    signal.addEventListener('abort', stop, {once: true});
+  });
+}
+
+async function publishReply(role, text, target, delay, turn) {
+  const signal = turn.controller.signal;
+  const min = Number(delay?.[1]);
+  const max = Number(delay?.[2]);
+  const [from, to] = min >= 0.5 && max >= min && max <= 15 ? [min, max] : [1.2, 3.5];
+  await waitForReply((from + Math.random() * (to - from)) * 1000, signal);
+
+  const published = turn.displayQueue.then(async () => {
+    // Space replies from the last actual display, even after background tab throttling.
+    const gap = 750 + Math.random() * 600;
+    await waitForReply(turn.lastReplyAt + gap - performance.now(), signal);
+    signal.throwIfAborted();
+    const message = record(role, text, target.name);
+    turn.lastReplyAt = performance.now();
+    return message;
+  });
+  turn.displayQueue = published.catch(() => {});
+  return published;
+}
+
 async function speak(role, history, target, follow, turn) {
   turn.typing.add(role);
   updateActivity(turn);
@@ -259,7 +296,7 @@ async function speak(role, history, target, follow, turn) {
   const system = [
     '你是公共聊天室里的一位成员，名字是' + role.name + '。用中文接话。',
     groupPersona,
-    '人设：' + role.persona,
+    '人设：' + role.persona.replace(replyDelayLine, '').trim(),
     '你的长期记忆：' + (role.memory || '暂无')
   ].join('\n');
   const input = [
@@ -289,7 +326,7 @@ async function speak(role, history, target, follow, turn) {
         ? '达到生成长度上限，模型没有返回最终回复。'
         : '模型未返回可显示的回复。');
     }
-    return record(role, call.reply, target.name);
+    return await publishReply(role, call.reply, target, role.persona.match(replyDelayLine), turn);
   } catch (error) {
     if (turn.controller.signal.aborted) {
       status = 'cancelled';
@@ -322,7 +359,10 @@ async function send(event) {
     return;
   }
   const follow = discussion || /商量一下|讨论一下|一起讨论|你们讨论/.test(text);
-  const turn = {controller: new AbortController(), typing: new Set(), failures: [], key, log: beginRound(text, model)};
+  const turn = {
+    controller: new AbortController(), typing: new Set(), failures: [], key, log: beginRound(text, model),
+    displayQueue: Promise.resolve(), lastReplyAt: -Infinity
+  };
   active = turn;
   const target = record({name: '我', tone: 'me'}, text);
   const snapshot = messages.slice(-24);
@@ -360,7 +400,7 @@ async function matchesOldPreset(persona, preset) {
   const bytes = new TextEncoder().encode(persona.replaceAll('\r\n', '\n'));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return hash === preset.previousPersonaHash;
+  return preset.previousPersonaHashes.includes(hash);
 }
 
 async function loadRoles() {
@@ -368,7 +408,7 @@ async function loadRoles() {
   const response = await fetch('./roles.json' + personaVersion);
   const roster = await response.json();
   if (!saved) {
-    return Promise.all(roster.map(async ({previousPersona, previousPersonaHash, ...role}) => ({
+    return Promise.all(roster.map(async ({previousPersona, previousPersonaHashes, ...role}) => ({
       ...role, persona: await loadPersona(role.name), memory: ''
     })));
   }

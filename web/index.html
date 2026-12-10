@@ -74,6 +74,7 @@
     <div class="fields"><label>姓名<input id="role-name" maxlength="12" required></label><label>身份<input id="role-title" maxlength="24" required></label></div>
     <label for="persona">人设 · Markdown</label>
     <textarea id="persona" rows="4" maxlength="4000" required></textarea>
+    <p class="detail">可另起一行写「回复延迟：1.2–3.5 秒」。网页在模型回复后随机等待，群里有多条回复时会逐条显示。</p>
     <label for="memory">长期记忆 · Markdown</label>
     <textarea id="memory" rows="4" maxlength="4000" placeholder="写下希望这位成员记住的事…"></textarea>
     <p class="detail">每位成员使用自己的角色设定与记忆，群消息对所有成员可见。</p>
@@ -94,5 +95,5 @@
   <p id="log-notice" class="form-error" role="status"></p>
   <div id="log-entries" tabindex="0" aria-label="按轮次查看日志"></div>
 </dialog>
-<script type="module" src="./app.js?v=20261210-personas"></script>
+<script type="module" src="./app.js?v=20261210-pacing"></script>
 </body></html>
