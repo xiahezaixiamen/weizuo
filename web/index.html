@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=20261210-chats">
+<link rel="stylesheet" href="./style.css?v=20261210-personal">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -25,6 +25,7 @@
     <div class="room-symbol" aria-hidden="true">#</div>
     <div class="chat-heading"><strong id="conversation-title">公共客厅</strong><small id="count"></small></div>
     <div class="top-actions"><button id="open-log" type="button" aria-haspopup="dialog">日志</button>
+    <button id="open-personal" type="button" aria-haspopup="dialog" disabled>个人信息</button>
     <button id="settings" class="settings" type="button"><i class="dot"></i><span>配置 DeepSeek</span></button></div>
   </header>
   <div id="timeline" tabindex="0" aria-label="群聊记录">
@@ -102,5 +103,21 @@
   <p id="log-notice" class="form-error" role="status"></p>
   <div id="log-entries" tabindex="0" aria-label="按轮次查看日志"></div>
 </dialog>
-<script type="module" src="./app.js?v=20261210-chats"></script>
+<dialog id="personal-dialog" aria-labelledby="personal-title">
+  <form id="personal-form">
+    <div class="dialoghead"><h2 id="personal-title">个人信息 · WhoAmI</h2><button type="button" class="icon close" aria-label="关闭个人信息">×</button></div>
+    <p class="detail">启用后，预览中的文字会随本会话的模型请求发给 DeepSeek。刷新页面后需要重新启用。</p>
+    <label for="personal-folder">选择本机的 WhoAmI 文件夹</label>
+    <input id="personal-folder" type="file" webkitdirectory>
+    <label for="personal-search">筛选资料</label>
+    <input id="personal-search" type="search" placeholder="例如 current.md、计划、偏好">
+    <label class="check"><input id="personal-sensitive" type="checkbox">显示健康、身份和财务资料</label>
+    <div class="key-field"><select id="personal-files" aria-label="可选资料" disabled></select><button id="personal-add" type="button" disabled>加入预览</button></div>
+    <p id="personal-notice" class="detail" role="status"></p>
+    <label for="personal-preview">发送给模型的资料预览</label>
+    <textarea id="personal-preview" rows="6" maxlength="24000" placeholder="可在这里删改内容，也可以直接粘贴文字。"></textarea>
+    <div class="dialog-actions"><button id="personal-clear" type="button">停用个人信息</button><button id="personal-apply" type="submit" class="primary">在本会话启用</button></div>
+  </form>
+</dialog>
+<script type="module" src="./app.js?v=20261210-personal"></script>
 </body></html>

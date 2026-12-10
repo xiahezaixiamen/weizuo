@@ -121,6 +121,14 @@ dialog label { font-size:.875rem; font-weight:650; }
 
 .top-actions { display:flex; gap:.4rem; align-items:center; margin-left:auto; }
 .top-actions button { font-size:.875rem; white-space:nowrap; }
+#open-personal[data-attached] { background:#e5efdf; border-color:#95b39a; color:var(--green); }
+#personal-dialog { width:min(660px, calc(100% - 1.5rem)); }
+#personal-files { min-width:0; }
+#personal-notice:empty { display:none; }
+@media (max-width:480px) {
+  .top { flex-wrap:wrap; }
+  .top-actions { flex-basis:100%; justify-content:flex-end; }
+}
 #log-dialog { width:min(760px, calc(100% - 1.5rem)); }
 .log-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; margin:.8rem 0; }
 .log-filter { display:flex; align-items:center; gap:.5rem; white-space:nowrap; }
