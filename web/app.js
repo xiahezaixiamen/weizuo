@@ -1,5 +1,5 @@
 import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261210-chats';
-import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261210-personal';
+import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261210-attachments';
 
 const $ = (id) => document.getElementById(id);
 const storage = {roles: 'weizuo.roles', chats: 'weizuo.conversations', key: 'weizuo.key', model: 'weizuo.model'};
