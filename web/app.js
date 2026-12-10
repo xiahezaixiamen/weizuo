@@ -1,4 +1,4 @@
-import {initLog, beginRound, beginCall, finishCall} from './chat-log.js';
+import {initLog, beginRound, beginCall, finishCall} from './chat-log.js?v=20261210-log';
 
 const $ = (id) => document.getElementById(id);
 const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', model: 'weizuo.model'};
