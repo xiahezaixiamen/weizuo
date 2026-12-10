@@ -81,7 +81,8 @@
     <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
     <div class="fields"><label>姓名<input id="role-name" maxlength="12" required></label><label>身份<input id="role-title" maxlength="24" required></label></div>
     <label for="persona">人设 · Markdown</label>
-    <textarea id="persona" rows="4" maxlength="4000" required></textarea>
+    <textarea id="persona" rows="8" maxlength="4000" required></textarea>
+    <p class="detail">自省笔记写角色怎么看待聊天和相处。你想让角色记住的个人事实，可以单独写在长期记忆里。</p>
     <p class="detail">可另起一行写「回复延迟：1.2–3.5 秒」。网页在模型回复后随机等待，群里有多条回复时会逐条显示。</p>
     <label for="memory">长期记忆 · Markdown</label>
     <textarea id="memory" rows="4" maxlength="4000" placeholder="写下希望这位成员记住的事…"></textarea>
@@ -119,5 +120,5 @@
     <div class="dialog-actions"><button id="personal-clear" type="button">停用个人信息</button><button id="personal-apply" type="submit" class="primary">在本会话启用</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261210-personal"></script>
+<script type="module" src="./app.js?v=20261210-character-notes"></script>
 </body></html>
