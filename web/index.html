@@ -24,7 +24,8 @@
     <button id="menu" class="icon" aria-label="打开成员栏" aria-controls="side" aria-expanded="false">☰</button>
     <div class="room-symbol" aria-hidden="true">#</div>
     <div><strong>公共客厅</strong><small id="count"></small></div>
-    <button id="settings" class="settings" type="button"><i class="dot"></i><span>配置 DeepSeek</span></button>
+    <div class="top-actions"><button id="open-log" type="button" aria-haspopup="dialog">日志</button>
+    <button id="settings" class="settings" type="button"><i class="dot"></i><span>配置 DeepSeek</span></button></div>
   </header>
   <div id="timeline" tabindex="0" aria-label="群聊记录">
     <section class="empty" id="empty">
@@ -79,6 +80,19 @@
     <div id="role-error" class="form-error" role="alert"></div>
     <div class="dialog-actions"><button type="submit" class="primary">保存角色</button></div>
   </form>
+</dialog>
+<dialog id="log-dialog" aria-labelledby="log-title">
+  <div class="dialoghead">
+    <h2 id="log-title">群聊日志</h2>
+    <button type="button" class="icon close" aria-label="关闭日志">×</button>
+  </div>
+  <div class="log-controls">
+    <label class="check"><input id="log-thinking" type="checkbox"> 后续请求开启思考</label>
+    <label class="log-filter" for="log-role">查看角色<select id="log-role"><option value="">全部角色</option></select></label>
+  </div>
+  <p class="detail">日志保存在此浏览器。思考可能增加等待时间和用量，页面展示 DeepSeek 返回的内容。较早的日志会随本地空间上限滚动清理。</p>
+  <p id="log-notice" class="form-error" role="status"></p>
+  <div id="log-entries" tabindex="0" aria-label="按轮次查看日志"></div>
 </dialog>
 <script type="module" src="./app.js"></script>
 </body></html>

@@ -105,3 +105,23 @@ dialog label { font-size:.875rem; font-weight:650; }
   .empty { margin-top:1rem; }
   .scene { margin-bottom:0; }
 }
+
+.top-actions { display:flex; gap:.4rem; align-items:center; margin-left:auto; }
+.top-actions button { font-size:.875rem; white-space:nowrap; }
+#log-dialog { width:min(760px, calc(100% - 1.5rem)); }
+.log-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; margin:.8rem 0; }
+.log-filter { display:flex; align-items:center; gap:.5rem; white-space:nowrap; }
+.log-filter select { width:auto; max-width:10rem; padding:.35rem; }
+#log-entries { max-height:58dvh; overflow:auto; margin-top:.75rem; padding:.1rem .2rem; }
+#log-entries details { border:1px solid var(--line); border-radius:10px; margin-bottom:.55rem; }
+#log-entries summary { padding:.55rem .65rem; cursor:pointer; overflow-wrap:anywhere; }
+.log-round-body, .log-call-body { padding:0 .65rem .6rem; }
+.log-call-body h3 { font-size:.9rem; margin:.55rem 0 .2rem; }
+.log-round-body > p, .log-call-body > p, .log-call-body > small { margin-bottom:.5rem; }
+.log-text, #log-entries pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#log-entries pre { font:inherit; font-size:.875rem; margin:0; padding:.65rem; background:#f4f6f1; border-radius:0 0 9px 9px; }
+@media (max-width:400px) {
+  .top { gap:.35rem; }
+  .top-actions { gap:.3rem; }
+  .top-actions button { padding:.45rem; }
+}

@@ -1,3 +1,5 @@
+import {initLog, beginRound, beginCall, finishCall} from './chat-log.js';
+
 const $ = (id) => document.getElementById(id);
 const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', model: 'weizuo.model'};
 const tones = ['peach', 'green', 'lilac', 'blue', 'yellow', 'rose'];
@@ -257,24 +259,44 @@ async function speak(role, history, target, follow, turn) {
     '人设：' + role.persona,
     '你的长期记忆：' + (role.memory || '暂无')
   ].join('\n');
+  const input = [
+    {role: 'system', content: system},
+    {role: 'user', content: '近期公共群聊：' + JSON.stringify(publicMessages)
+      + '\n当前回应对象：' + JSON.stringify({name: target.name, text: target.text})
+      + (follow ? '\n接住这位成员刚说的一个具体观点，补充一个新想法或异议。' : '\n接住当前消息，给出符合你人设的回应。')}
+  ];
+  const call = beginCall(turn.log, role.name, follow, input);
+  let status = 'done';
+  let failure = '';
   try {
     const result = await request('/chat/completions', turn.key, signal, {
-      model: turn.model, thinking: {type: 'disabled'}, max_tokens: 350, stream: false,
-      messages: [
-        {role: 'system', content: system},
-        {role: 'user', content: '近期公共群聊：' + JSON.stringify(publicMessages)
-          + '\n当前回应对象：' + JSON.stringify({name: target.name, text: target.text})
-          + (follow ? '\n接住这位成员刚说的一个具体观点，补充一个新想法或异议。' : '\n接住当前消息，给出符合你人设的回应。')}
-      ]
+      model: turn.log.model, thinking: {type: call.thinking ? 'enabled' : 'disabled'},
+      ...(call.thinking ? {reasoning_effort: 'low'} : {}),
+      max_tokens: call.thinking ? 4096 : 350, stream: false, messages: input
     });
-    const content = result.choices?.[0]?.message?.content?.trim();
-    if (!content) throw new Error('模型未返回可显示的回复。');
-    if (!turn.controller.signal.aborted) return record(role, content, target.name);
+    if (turn.controller.signal.aborted) {
+      status = 'cancelled';
+      return;
+    }
+    const choice = result.choices?.[0];
+    call.reasoning = choice?.message?.reasoning_content?.trim();
+    call.reply = choice?.message?.content?.trim();
+    if (!call.reply) {
+      throw new Error(choice?.finish_reason === 'length'
+        ? '达到生成长度上限，模型没有返回最终回复。'
+        : '模型未返回可显示的回复。');
+    }
+    return record(role, call.reply, target.name);
   } catch (error) {
-    if (!turn.controller.signal.aborted) {
-      turn.failures.push(role.name + ' · ' + (signal.aborted ? '回复超时。' : error.message));
+    if (turn.controller.signal.aborted) {
+      status = 'cancelled';
+    } else {
+      status = 'failed';
+      failure = signal.aborted ? '回复超时。' : error.message;
+      turn.failures.push(role.name + ' · ' + failure);
     }
   } finally {
+    finishCall(call, status, failure);
     turn.typing.delete(role);
     updateActivity(turn);
   }
@@ -297,7 +319,7 @@ async function send(event) {
     return;
   }
   const follow = discussion || /商量一下|讨论一下|一起讨论|你们讨论/.test(text);
-  const turn = {controller: new AbortController(), typing: new Set(), failures: [], key, model};
+  const turn = {controller: new AbortController(), typing: new Set(), failures: [], key, log: beginRound(text, model)};
   active = turn;
   const target = record({name: '我', tone: 'me'}, text);
   const snapshot = messages.slice(-24);
@@ -395,6 +417,8 @@ for (const button of document.querySelectorAll('[data-draft]')) {
     updateControls();
   };
 }
+
+initLog();
 
 try {
   key = localStorage.getItem(storage.key) ?? '';
