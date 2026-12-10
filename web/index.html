@@ -7,23 +7,23 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=20261210-log">
+<link rel="stylesheet" href="./style.css?v=20261210-chats">
 </head>
 <body>
-<aside id="side" aria-label="房间与成员">
-  <div class="brand"><span class="logo" aria-hidden="true">◒</span>围坐<button id="close-side" class="icon" aria-label="关闭成员栏">×</button></div>
-  <h2>聊天室</h2>
-  <div class="room"><span aria-hidden="true">#</span>公共客厅</div>
+<aside id="side" aria-label="会话与成员">
+  <div class="brand"><span class="logo" aria-hidden="true">◒</span>围坐<button id="close-side" class="icon" aria-label="关闭侧栏">×</button></div>
+  <div class="conversation-head"><h2 id="conversation-heading">会话</h2><button id="new-chat" type="button" disabled>＋ 新建会话</button></div>
+  <nav id="conversations" aria-labelledby="conversation-heading"></nav>
   <div class="member-head"><h2>房间成员</h2><button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色">+</button></div>
   <div id="members"></div>
   <footer><i class="dot"></i> 记录保存在此浏览器</footer>
 </aside>
-<button id="shade" aria-label="关闭成员栏" hidden></button>
+<button id="shade" aria-label="关闭侧栏" hidden></button>
 <main>
   <header class="top">
-    <button id="menu" class="icon" aria-label="打开成员栏" aria-controls="side" aria-expanded="false">☰</button>
+    <button id="menu" class="icon" aria-label="打开侧栏" aria-controls="side" aria-expanded="false">☰</button>
     <div class="room-symbol" aria-hidden="true">#</div>
-    <div><strong>公共客厅</strong><small id="count"></small></div>
+    <div class="chat-heading"><strong id="conversation-title">公共客厅</strong><small id="count"></small></div>
     <div class="top-actions"><button id="open-log" type="button" aria-haspopup="dialog">日志</button>
     <button id="settings" class="settings" type="button"><i class="dot"></i><span>配置 DeepSeek</span></button></div>
   </header>
@@ -55,6 +55,13 @@
     <div class="foot"><span>上下文与所选角色记忆会发送至 DeepSeek</span><span>Enter 发送 · Shift + Enter 换行</span></div>
   </div>
 </main>
+<dialog id="delete-chat-dialog" aria-labelledby="delete-chat-title" aria-describedby="delete-chat-detail">
+  <form id="delete-chat-form">
+    <div class="dialoghead"><h2 id="delete-chat-title">删除会话？</h2></div>
+    <p id="delete-chat-detail" class="detail"></p>
+    <div class="dialog-actions"><button type="button" class="close" autofocus>取消</button><button type="submit" class="danger">删除会话</button></div>
+  </form>
+</dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <form id="settings-form">
     <div class="dialoghead"><h2 id="settings-title">DeepSeek 设置</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
@@ -95,5 +102,5 @@
   <p id="log-notice" class="form-error" role="status"></p>
   <div id="log-entries" tabindex="0" aria-label="按轮次查看日志"></div>
 </dialog>
-<script type="module" src="./app.js?v=20261210-pacing"></script>
+<script type="module" src="./app.js?v=20261210-chats"></script>
 </body></html>

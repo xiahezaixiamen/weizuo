@@ -13,8 +13,19 @@ p, h1, h2 { margin: 0; }
 .logo, .room-symbol { display:grid; place-items:center; width:2.35rem; height:2.35rem; border-radius:12px; background:var(--green); color:#fff; }
 .room-symbol { background:#e5ece0; color:var(--green); font-weight:bold; font-size:1.15rem; }
 #side h2 { padding-left:.65rem; color:var(--muted); font-size:.875rem; font-weight:650; }
-.room { display:flex; align-items:center; gap:.6rem; padding:.65rem .75rem; border-radius:10px; background:#e8eee2; font-weight:650; }
-.room span { color: #426b53; }
+.conversation-head { display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
+#new-chat { padding:.4rem .65rem; font-size:.85rem; }
+#conversations { overflow:auto; min-height:2.5rem; max-height:40%; }
+.conversation { display:flex; align-items:center; margin:.15rem; border-radius:10px; }
+.conversation:hover { background:#f4f6f1; }
+.conversation:has([aria-current=true]) { background:#e8eee2; }
+.conversation button { background:transparent; border:0; }
+.conversation-name { flex:1; min-width:0; text-align:left; font-size:.9rem; }
+.conversation-name, #conversation-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.conversation-remove { flex:none; width:2.3rem; padding:.4rem; color:var(--muted); }
+.conversation-remove:hover { color:#8a3734; background:#f7e9e4; }
+.chat-heading { min-width:0; }
+#conversation-title { display:block; }
 .member-head { display:flex; align-items:center; justify-content:space-between; margin-top:.65rem; }
 #members { overflow:auto; }
 .member { display:flex; align-items:center; gap:.65rem; width:100%; text-align:left; border-color:transparent; padding:.55rem .65rem; }
@@ -69,6 +80,8 @@ textarea { resize:vertical; min-height:3rem; }
 .tools span { flex:1; }
 .tools [aria-pressed=true] { background:#e5efdf; border-color:#95b39a; }
 #send, .primary { color:#fff; background:var(--green); border-color:var(--green); }
+.danger { margin-left:auto; color:#fff; background:#8a3734; border-color:#8a3734; }
+#delete-chat-detail { overflow-wrap:anywhere; }
 #mentions { display:flex; flex-wrap:wrap; gap:.35rem; position:absolute; bottom:3.5rem; left:.5rem; right:.5rem; background:#fff; border:1px solid var(--line); border-radius:10px; padding:.4rem; }
 .foot { display:flex; justify-content:space-between; gap:1rem; padding-top:.4rem; font-size:.75rem; color:var(--muted); }
 dialog { width:min(520px, calc(100% - 1.5rem)); max-height:calc(100dvh - 1.5rem); border:1px solid var(--line); border-radius:17px; padding:1.2rem; color:inherit; }

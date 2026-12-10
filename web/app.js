@@ -1,15 +1,20 @@
-import {initLog, beginRound, beginCall, finishCall} from './chat-log.js?v=20261210-log';
+import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261210-chats';
 
 const $ = (id) => document.getElementById(id);
-const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', model: 'weizuo.model'};
+const storage = {roles: 'weizuo.roles', chats: 'weizuo.conversations', key: 'weizuo.key', model: 'weizuo.model'};
 const tones = ['peach', 'green', 'lilac', 'blue', 'yellow', 'rose'];
 const draft = $('draft');
 const personaVersion = new URL(import.meta.url).search;
 const replyDelayLine = /^回复延迟[：:][ \t]*(\d+(?:\.\d+)?)[ \t]*[-–—~～][ \t]*(\d+(?:\.\d+)?)[ \t]*秒[ \t]*\r?$/m;
+const drafts = new Map();
 let key = '';
 let model = 'deepseek-flash';
 let roles = [];
 let messages = [];
+let conversations = [];
+let selectedChat;
+let changingChat = false;
+let deletingChat;
 let editing;
 let active;
 let discussion = false;
@@ -49,6 +54,105 @@ function renderMembers() {
   $('add-role').title = roles.length >= 12 ? '房间已满（12 个角色）' : '添加角色';
 }
 
+function historyKey(id) {
+  // Keep the original conversation on its old key so upgrade needs no extra history storage.
+  return id === 'legacy' ? 'weizuo.chat' : 'weizuo.chat.' + id;
+}
+
+function readHistory(id) {
+  const history = JSON.parse(localStorage.getItem(historyKey(id)) ?? '[]');
+  if (!Array.isArray(history)) throw new Error('Invalid chat history');
+  return history;
+}
+
+function titleFrom(text) {
+  return Array.from(text.trim().replace(/\s+/gu, ' ')).slice(0, 28).join('') || '新会话';
+}
+
+function newConversation() {
+  return {id: crypto.randomUUID(), title: '新会话'};
+}
+
+function saveConversations(items, selected) {
+  localStorage.setItem(storage.chats, JSON.stringify({items, selected}));
+  conversations = items;
+  selectedChat = selected;
+}
+
+function renderConversations() {
+  $('conversations').replaceChildren(...conversations.map((chat) => {
+    const row = element('div', 'conversation');
+    const open = element('button', 'conversation-name', chat.title);
+    open.title = chat.title;
+    if (chat.id === selectedChat) open.setAttribute('aria-current', 'true');
+    open.onclick = () => changeConversation(chat.id);
+    const remove = element('button', 'conversation-remove', '×');
+    remove.title = '删除会话';
+    remove.setAttribute('aria-label', '删除会话 ' + chat.title);
+    remove.onclick = () => {
+      if (changingChat) return;
+      deletingChat = chat.id;
+      $('delete-chat-detail').textContent = '将永久删除「' + chat.title + '」内的聊天记录和日志。';
+      $('delete-chat-dialog').showModal();
+    };
+    row.append(open, remove);
+    return row;
+  }));
+  $('conversation-title').textContent = conversations.find((chat) => chat.id === selectedChat)?.title ?? '公共客厅';
+}
+
+function showConversation(history) {
+  messages = history;
+  $('messages').replaceChildren();
+  $('empty').hidden = Boolean(messages.length);
+  messages.forEach(showMessage);
+  loadLog(selectedChat);
+  scrollDown();
+}
+
+async function changeConversation(id, items = conversations, removedId) {
+  if (changingChat) return;
+  if (id === selectedChat && !removedId) {
+    sidebar(false);
+    return;
+  }
+  changingChat = true;
+  updateControls();
+  try {
+    const previous = selectedChat;
+    const switching = id !== previous;
+    const history = switching ? readHistory(id) : messages;
+    if (switching && active) {
+      active.controller.abort();
+      await active.finished;
+    }
+    saveConversations(items, id);
+    if (switching) {
+      if (draft.value) drafts.set(previous, draft.value);
+      else drafts.delete(previous);
+      draft.value = drafts.get(id) ?? '';
+      setDiscussion(false);
+      showMentions(false);
+      showConversation(history);
+      sidebar(false);
+      report();
+    }
+    if (removedId) {
+      localStorage.removeItem(historyKey(removedId));
+      localStorage.removeItem(logKey(removedId));
+      drafts.delete(removedId);
+    }
+    renderConversations();
+    if (switching) draft.focus();
+    else if (removedId) $('conversations').querySelector('[aria-current="true"]')?.focus();
+  } catch {
+    report('无法更新会话，请检查浏览器的存储空间后重试。');
+  } finally {
+    changingChat = false;
+    updateControls();
+  }
+}
+
 function showMessage(message) {
   const isMe = message.name === '我';
   const item = element('article', 'message' + (isMe ? ' mine' : ''));
@@ -71,7 +175,15 @@ function record(sender, text, replyTo) {
   showMessage(message);
   scrollDown();
   try {
-    localStorage.setItem(storage.chat, JSON.stringify(messages));
+    localStorage.setItem(historyKey(selectedChat), JSON.stringify(messages));
+    if (sender.name === '我') {
+      const current = conversations.find((chat) => chat.id === selectedChat);
+      if (messages.length === 1 || conversations[0] !== current) {
+        const chat = messages.length === 1 ? {...current, title: titleFrom(text)} : current;
+        saveConversations([chat, ...conversations.filter((item) => item.id !== selectedChat)], selectedChat);
+        renderConversations();
+      }
+    }
   } catch {
     if (active) active.storageError = true;
     report('本次消息已显示，但浏览器存储不可用或已满。');
@@ -80,7 +192,8 @@ function record(sender, text, replyTo) {
 }
 
 function updateControls() {
-  $('send').disabled = !roles.length || !draft.value.trim() || !!active;
+  $('send').disabled = !selectedChat || !roles.length || !draft.value.trim() || !!active || changingChat;
+  $('new-chat').disabled = !selectedChat || changingChat;
   $('stop').hidden = !active;
   $('settings').classList.toggle('configured', !!key);
   $('settings').querySelector('span').textContent = key ? 'DeepSeek 设置' : '配置 DeepSeek';
@@ -345,7 +458,7 @@ async function speak(role, history, target, follow, turn) {
 async function send(event) {
   event.preventDefault();
   const text = draft.value.trim();
-  if (!text || active || !roles.length) return;
+  if (!text || !selectedChat || active || changingChat || !roles.length) return;
   if (!key) {
     openSettings();
     report('配置 DeepSeek 后就可以发消息。');
@@ -366,11 +479,16 @@ async function send(event) {
   active = turn;
   const target = record({name: '我', tone: 'me'}, text);
   const snapshot = messages.slice(-24);
-  const replied = [];
   draft.value = '';
   setDiscussion(false);
   showMentions(false);
   updateControls();
+  turn.finished = answerTurn(turn, targets, snapshot, target, follow);
+  await turn.finished;
+}
+
+async function answerTurn(turn, targets, snapshot, target, follow) {
+  const replied = [];
   try {
     await Promise.all(targets.map(async (role) => {
       const reply = await speak(role, snapshot, target, false, turn);
@@ -422,6 +540,18 @@ async function loadRoles() {
 
 $('menu').onclick = () => sidebar(true);
 $('close-side').onclick = $('shade').onclick = () => sidebar(false);
+$('new-chat').onclick = () => {
+  const chat = newConversation();
+  changeConversation(chat.id, [chat, ...conversations]);
+};
+$('delete-chat-form').onsubmit = (event) => {
+  event.preventDefault();
+  $('delete-chat-dialog').close();
+  const items = conversations.filter((chat) => chat.id !== deletingChat);
+  if (!items.length) items.push(newConversation());
+  const next = selectedChat === deletingChat ? items[0].id : selectedChat;
+  changeConversation(next, items, deletingChat);
+};
 $('settings').onclick = openSettings;
 $('settings-form').onsubmit = saveSettings;
 $('test-key').onclick = testKey;
@@ -474,12 +604,18 @@ initLog();
 try {
   key = localStorage.getItem(storage.key) ?? '';
   model = localStorage.getItem(storage.model) ?? 'deepseek-flash';
-  messages = JSON.parse(localStorage.getItem(storage.chat) ?? '[]');
+  const saved = JSON.parse(localStorage.getItem(storage.chats) ?? 'null');
+  if (saved) {
+    conversations = saved.items;
+    selectedChat = saved.selected;
+  } else {
+    const first = readHistory('legacy').find((message) => message.name === '我');
+    saveConversations([{id: 'legacy', title: titleFrom(first?.text ?? '')}], 'legacy');
+  }
   [roles, groupPersona] = await Promise.all([loadRoles(), loadPersona('_group')]);
   renderMembers();
-  $('empty').hidden = Boolean(messages.length);
-  messages.forEach(showMessage);
-  scrollDown();
+  renderConversations();
+  showConversation(readHistory(selectedChat));
   updateControls();
 } catch {
   report('无法读取聊天室，请检查浏览器是否允许本地存储，然后刷新。');

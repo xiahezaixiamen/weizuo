@@ -1,4 +1,3 @@
-const LOG_KEY = 'weizuo.logs';
 const THINKING_KEY = 'weizuo.thinking';
 const MAX_ROUNDS = 60;
 // Keep enough room for the chat history and other settings in browser storage.
@@ -13,6 +12,7 @@ const notice = document.getElementById('log-notice');
 const filter = document.getElementById('log-role');
 let rounds = [];
 let thinking = true;
+let currentKey;
 
 function dom(tag, text, className) {
   const node = document.createElement(tag);
@@ -78,7 +78,7 @@ function save() {
     serialized = JSON.stringify(rounds);
   }
   try {
-    localStorage.setItem(LOG_KEY, serialized);
+    localStorage.setItem(currentKey, serialized);
     notice.textContent = '';
   } catch {
     notice.textContent = '浏览器空间不足或存储不可用，新的日志仅保留在当前页面。';
@@ -86,10 +86,18 @@ function save() {
   render();
 }
 
-export function initLog() {
+export function logKey(id) {
+  return id === 'legacy' ? 'weizuo.logs' : 'weizuo.logs.' + id;
+}
+
+export function loadLog(id) {
+  currentKey = logKey(id);
+  rounds = [];
+  entries.replaceChildren();
+  filter.value = '';
+  notice.textContent = '';
   try {
-    thinking = localStorage.getItem(THINKING_KEY) !== 'off';
-    const saved = JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]');
+    const saved = JSON.parse(localStorage.getItem(currentKey) ?? '[]');
     if (Array.isArray(saved)) rounds = saved;
     for (const round of rounds) {
       for (const call of round.calls) {
@@ -99,6 +107,15 @@ export function initLog() {
   } catch {
     rounds = [];
     notice.textContent = '暂时无法读取已保存的日志。';
+  }
+  render();
+}
+
+export function initLog() {
+  try {
+    thinking = localStorage.getItem(THINKING_KEY) !== 'off';
+  } catch {
+    notice.textContent = '暂时无法读取已保存的思考设置。';
   }
   thinkingInput.checked = thinking;
   thinkingInput.onchange = () => {
