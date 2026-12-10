@@ -1,0 +1,399 @@
+const $ = (id) => document.getElementById(id);
+const storage = {roles: 'weizuo.roles', chat: 'weizuo.chat', key: 'weizuo.key', model: 'weizuo.model'};
+const tones = ['peach', 'green', 'lilac', 'blue', 'yellow', 'rose'];
+const draft = $('draft');
+let key = '';
+let model = 'deepseek-flash';
+let roles = [];
+let messages = [];
+let editing;
+let active;
+let discussion = false;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function report(message = '') {
+  $('status').textContent = message;
+}
+
+function scrollDown() {
+  const timeline = $('timeline');
+  timeline.scrollTop = timeline.scrollHeight;
+}
+
+function avatar(name, tone) {
+  return element('span', 'avatar ' + (tones.includes(tone) ? tone : 'me'), Array.from(name)[0]);
+}
+
+function renderMembers() {
+  $('members').replaceChildren(...roles.map((role) => {
+    const button = element('button', 'member');
+    const label = element('span', 'member-label', role.name);
+    label.append(element('small', '', role.title));
+    button.append(avatar(role.name, role.tone), label);
+    button.addEventListener('click', () => openRole(role));
+    return button;
+  }));
+  $('count').textContent = (roles.length + 1) + ' 位成员';
+  $('add-role').disabled = roles.length >= 12;
+  $('add-role').title = roles.length >= 12 ? '房间已满（12 个角色）' : '添加角色';
+}
+
+function showMessage(message) {
+  const isMe = message.name === '我';
+  const item = element('article', 'message' + (isMe ? ' mine' : ''));
+  const copy = element('div', 'message-copy');
+  const header = element('div', 'message-head', message.name);
+  header.append(element('time', '', new Date(message.time).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'})));
+  copy.append(header);
+  if (message.replyTo && message.replyTo !== '我') {
+    copy.append(element('div', 'reply-tag', '回复 ' + message.replyTo));
+  }
+  copy.append(element('div', 'bubble', message.text));
+  item.append(avatar(message.name, message.tone), copy);
+  $('messages').append(item);
+}
+
+function record(sender, text, replyTo) {
+  const message = {name: sender.name, tone: sender.tone, text, replyTo, time: Date.now()};
+  messages.push(message);
+  $('empty').hidden = true;
+  showMessage(message);
+  scrollDown();
+  try {
+    localStorage.setItem(storage.chat, JSON.stringify(messages));
+  } catch {
+    if (active) active.storageError = true;
+    report('本次消息已显示，但浏览器存储不可用或已满。');
+  }
+  return message;
+}
+
+function updateControls() {
+  $('send').disabled = !roles.length || !draft.value.trim() || !!active;
+  $('stop').hidden = !active;
+  $('settings').classList.toggle('configured', !!key);
+  $('settings').querySelector('span').textContent = key ? 'DeepSeek 设置' : '配置 DeepSeek';
+}
+
+function setDiscussion(on) {
+  discussion = on;
+  $('debate').setAttribute('aria-pressed', String(on));
+}
+
+function sidebar(open) {
+  $('side').classList.toggle('open', open);
+  $('shade').hidden = !open;
+  $('menu').setAttribute('aria-expanded', String(open));
+}
+
+function openSettings() {
+  if ($('settings-dialog').open) return;
+  $('key').value = '';
+  $('key').type = 'password';
+  $('show-key').textContent = '显示';
+  $('show-key').setAttribute('aria-pressed', 'false');
+  $('key').placeholder = key ? '已配置密钥，输入可替换' : '输入或粘贴 API Key';
+  $('model').value = model;
+  $('remember').checked = Boolean(localStorage.getItem(storage.key));
+  $('settings-error').textContent = '';
+  $('settings-dialog').showModal();
+}
+
+function saveSettings(event) {
+  event.preventDefault();
+  const replacement = $('key').value.trim() || key;
+  if (!replacement) {
+    $('settings-error').textContent = '请填写 DeepSeek API Key。';
+    return;
+  }
+  try {
+    if ($('remember').checked) localStorage.setItem(storage.key, replacement);
+    else localStorage.removeItem(storage.key);
+    localStorage.setItem(storage.model, $('model').value);
+    key = replacement;
+    model = $('model').value;
+    $('settings-dialog').close();
+    updateControls();
+  } catch {
+    $('settings-error').textContent = '浏览器无法保存设置。';
+  }
+}
+
+const errors = {
+  401: 'API Key 无效，请检查密钥。',
+  402: 'DeepSeek 账户余额不足。',
+  403: '此密钥无调用权限。',
+  429: '请求过多，请稍后再试。'
+};
+
+async function request(path, token, signal, body) {
+  const headers = {Authorization: 'Bearer ' + token};
+  if (body) headers['Content-Type'] = 'application/json';
+  let response;
+  try {
+    response = await fetch('https://api.deepseek.com' + path, {
+      method: body ? 'POST' : 'GET', headers, signal, redirect: 'error',
+      credentials: 'omit', cache: 'no-store', body: body ? JSON.stringify(body) : undefined
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new Error('无法连接 DeepSeek，请检查网络。');
+  }
+  if (!response.ok) throw new Error(errors[response.status] || 'DeepSeek 返回 HTTP ' + response.status + '。');
+  return response.json();
+}
+
+async function testKey() {
+  const token = $('key').value.trim() || key;
+  if (!token) {
+    $('settings-error').textContent = '请填写 DeepSeek API Key。';
+    return;
+  }
+  const button = $('test-key');
+  button.disabled = true;
+  $('settings-error').textContent = '正在测试连接…';
+  const signal = AbortSignal.timeout(15000);
+  try {
+    const result = await request('/models', token, signal);
+    const selected = $('model').value;
+    $('settings-error').textContent = result.data?.some((item) => item.id === selected)
+      ? '连接成功，可以保存设置。'
+      : '密钥有效，请确认账户可使用所选模型。';
+  } catch (error) {
+    $('settings-error').textContent = signal.aborted ? '连接超时，请重试。' : error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function openRole(role) {
+  editing = role;
+  $('profile-title').textContent = role ? role.name + ' · 角色设定' : '添加角色';
+  $('role-name').value = role?.name ?? '';
+  $('role-title').value = role?.title ?? '';
+  $('persona').value = role?.persona ?? '';
+  $('memory').value = role?.memory ?? '';
+  $('role-error').textContent = '';
+  sidebar(false);
+  $('profile').showModal();
+}
+
+function saveRole(event) {
+  event.preventDefault();
+  const name = $('role-name').value.trim();
+  const title = $('role-title').value.trim();
+  const persona = $('persona').value.trim();
+  if (!name || !title || !persona || /[\s@＠]/u.test(name) || name === '我' || name === '全体') {
+    $('role-error').textContent = '请填写姓名、身份和人设。姓名不能包含空格或 @，也不能用「我」或「全体」。';
+    return;
+  }
+  if (roles.some((role) => role.id !== editing?.id && role.name === name)) {
+    $('role-error').textContent = '已有同名成员。';
+    return;
+  }
+  const changed = {
+    id: editing?.id ?? crypto.randomUUID(), tone: editing?.tone ?? tones[roles.length % tones.length],
+    name, title, persona, memory: $('memory').value.trim()
+  };
+  const next = editing ? roles.map((role) => role.id === editing.id ? changed : role) : [...roles, changed];
+  try {
+    localStorage.setItem(storage.roles, JSON.stringify(next));
+  } catch {
+    $('role-error').textContent = '浏览器无法保存角色。';
+    return;
+  }
+  roles = next;
+  $('profile').close();
+  renderMembers();
+}
+
+function showMentions(open) {
+  const box = $('mentions');
+  box.hidden = !open;
+  $('at').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  box.replaceChildren(...roles.map((role) => {
+    const button = element('button', '', '@' + role.name);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const start = draft.selectionStart;
+      const end = draft.selectionEnd;
+      draft.setRangeText('@' + role.name + ' ', start, end, 'end');
+      draft.focus();
+      showMentions(false);
+      updateControls();
+    });
+    return button;
+  }));
+}
+
+function targetsFor(text) {
+  const recipients = new Set([...text.matchAll(/[@＠]([^\s@＠，。！？、；：,.!?;:]+)/gu)].map((match) => match[1]));
+  const selected = roles.filter((role) => recipients.has(role.name));
+  if (recipients.has('全体') || !recipients.size) return [...roles];
+  if (!selected.length) throw new Error('没有匹配的成员，请用「@ 点名」选择。');
+  return selected;
+}
+
+function updateActivity(turn) {
+  if (turn.controller.signal.aborted) return;
+  const typing = [...turn.typing].map((role) => role.name).join('、');
+  report([typing && typing + ' 正在输入…', ...turn.failures].filter(Boolean).join('  '));
+}
+
+async function speak(role, history, target, follow, turn) {
+  turn.typing.add(role);
+  updateActivity(turn);
+  const signal = AbortSignal.any([turn.controller.signal, AbortSignal.timeout(75000)]);
+  const publicMessages = history.slice(-24).map(({name, text, replyTo}) => ({name, text, replyTo}));
+  const system = [
+    '你是公共聊天室里的一位成员，名字是' + role.name + '。请用中文自然、简短地说一两句话，只写你的发言正文。',
+    '人设：' + role.persona,
+    '你的长期记忆：' + (role.memory || '暂无')
+  ].join('\n');
+  try {
+    const result = await request('/chat/completions', turn.key, signal, {
+      model: turn.model, thinking: {type: 'disabled'}, max_tokens: 350, stream: false,
+      messages: [
+        {role: 'system', content: system},
+        {role: 'user', content: '近期公共群聊：' + JSON.stringify(publicMessages)
+          + '\n当前回应对象：' + JSON.stringify({name: target.name, text: target.text})
+          + (follow ? '\n接住这位成员刚说的一个具体观点，补充一个新想法或异议。' : '\n接住当前消息，给出符合你人设的回应。')}
+      ]
+    });
+    const content = result.choices?.[0]?.message?.content?.trim();
+    if (!content) throw new Error('模型未返回可显示的回复。');
+    if (!turn.controller.signal.aborted) return record(role, content, target.name);
+  } catch (error) {
+    if (!turn.controller.signal.aborted) {
+      turn.failures.push(role.name + ' · ' + (signal.aborted ? '回复超时。' : error.message));
+    }
+  } finally {
+    turn.typing.delete(role);
+    updateActivity(turn);
+  }
+}
+
+async function send(event) {
+  event.preventDefault();
+  const text = draft.value.trim();
+  if (!text || active || !roles.length) return;
+  if (!key) {
+    openSettings();
+    report('配置 DeepSeek 后就可以发消息。');
+    return;
+  }
+  let targets;
+  try {
+    targets = targetsFor(text);
+  } catch (error) {
+    report(error.message);
+    return;
+  }
+  const follow = discussion || /商量一下|讨论一下|一起讨论|你们讨论/.test(text);
+  const turn = {controller: new AbortController(), typing: new Set(), failures: [], key, model};
+  active = turn;
+  const target = record({name: '我', tone: 'me'}, text);
+  const snapshot = messages.slice(-24);
+  const replied = [];
+  draft.value = '';
+  setDiscussion(false);
+  showMentions(false);
+  updateControls();
+  try {
+    await Promise.all(targets.map(async (role) => {
+      const reply = await speak(role, snapshot, target, false, turn);
+      if (reply) replied.push({role, reply});
+    }));
+    if (follow && replied.length > 1 && !turn.controller.signal.aborted) {
+      const latest = replied.at(-1);
+      await speak(replied[0].role, messages, latest.reply, true, turn);
+    }
+  } finally {
+    active = undefined;
+    if (turn.controller.signal.aborted) report('已停止生成，已发出的消息仍在群里。');
+    else if (turn.storageError) report('浏览器存储不可用或已满，本次部分消息未保存。');
+    else report(turn.failures.join('  '));
+    updateControls();
+  }
+}
+
+async function loadRoles() {
+  const saved = localStorage.getItem(storage.roles);
+  if (saved) return JSON.parse(saved);
+  const roster = await fetch('./roles.json').then((res) => res.json());
+  return Promise.all(roster.map(async (role) => {
+    const response = await fetch('./roles/' + encodeURIComponent(role.name) + '.md');
+    if (!response.ok) throw new Error('角色文件加载失败。');
+    return {...role, persona: await response.text(), memory: ''};
+  }));
+}
+
+$('menu').onclick = () => sidebar(true);
+$('close-side').onclick = $('shade').onclick = () => sidebar(false);
+$('settings').onclick = openSettings;
+$('settings-form').onsubmit = saveSettings;
+$('test-key').onclick = testKey;
+$('show-key').onclick = () => {
+  const visible = $('key').type === 'password';
+  $('key').type = visible ? 'text' : 'password';
+  $('show-key').textContent = visible ? '隐藏' : '显示';
+  $('show-key').setAttribute('aria-pressed', String(visible));
+};
+$('forget').onclick = () => {
+  localStorage.removeItem(storage.key);
+  key = '';
+  $('key').value = '';
+  $('key').placeholder = '输入或粘贴 API Key';
+  $('remember').checked = false;
+  $('settings-error').textContent = '密钥已移除。';
+  updateControls();
+};
+for (const button of document.querySelectorAll('dialog .close')) {
+  button.onclick = () => button.closest('dialog').close();
+}
+$('settings-dialog').addEventListener('close', () => {
+  $('key').value = '';
+  $('key').type = 'password';
+});
+$('add-role').onclick = () => openRole();
+$('role-form').onsubmit = saveRole;
+$('at').onclick = () => showMentions($('mentions').hidden);
+$('debate').onclick = () => setDiscussion(!discussion);
+$('stop').onclick = () => active?.controller.abort();
+$('compose').onsubmit = send;
+draft.oninput = updateControls;
+draft.onkeydown = (event) => {
+  if (event.key === 'Escape') showMentions(false);
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $('compose').requestSubmit();
+  }
+};
+for (const button of document.querySelectorAll('[data-draft]')) {
+  button.onclick = () => {
+    draft.value = button.dataset.draft;
+    draft.focus();
+    updateControls();
+  };
+}
+
+try {
+  key = localStorage.getItem(storage.key) ?? '';
+  model = localStorage.getItem(storage.model) ?? 'deepseek-flash';
+  messages = JSON.parse(localStorage.getItem(storage.chat) ?? '[]');
+  roles = await loadRoles();
+  renderMembers();
+  $('empty').hidden = Boolean(messages.length);
+  messages.forEach(showMessage);
+  scrollDown();
+  updateControls();
+} catch {
+  report('无法读取聊天室，请检查浏览器是否允许本地存储，然后刷新。');
+}

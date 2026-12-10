@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f4ee">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>围坐 · 公共客厅</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<aside id="side" aria-label="房间与成员">
+  <div class="brand"><span class="logo" aria-hidden="true">◒</span>围坐<button id="close-side" class="icon" aria-label="关闭成员栏">×</button></div>
+  <h2>聊天室</h2>
+  <div class="room"><span aria-hidden="true">#</span>公共客厅</div>
+  <div class="member-head"><h2>房间成员</h2><button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色">+</button></div>
+  <div id="members"></div>
+  <footer><i class="dot"></i> 记录保存在此浏览器</footer>
+</aside>
+<button id="shade" aria-label="关闭成员栏" hidden></button>
+<main>
+  <header class="top">
+    <button id="menu" class="icon" aria-label="打开成员栏" aria-controls="side" aria-expanded="false">☰</button>
+    <div class="room-symbol" aria-hidden="true">#</div>
+    <div><strong>公共客厅</strong><small id="count"></small></div>
+    <button id="settings" class="settings" type="button"><i class="dot"></i><span>配置 DeepSeek</span></button>
+  </header>
+  <div id="timeline" tabindex="0" aria-label="群聊记录">
+    <section class="empty" id="empty">
+      <div class="scene" aria-hidden="true"><i class="orbit"></i><i class="spark s1">✧</i><i class="spark s2">✦</i><div class="character peach"><i></i></div><div class="character green"><i></i></div><div class="character lilac"><i></i></div></div>
+      <h1>大家都到齐了。</h1>
+      <p>随便聊点什么，或 @ 一位成员开个头。</p>
+      <div class="starters">
+        <button data-draft="@阿棠 一起想个周末能做的小游戏吧。"><em class="peach">✧</em><span>找阿棠碰个点子<small>点名一位成员</small></span></button>
+        <button data-draft="大家商量一下，怎样用半天做出一个小游戏？"><em class="green">≈</em><span>听听大家怎么想<small>发起一轮讨论</small></span></button>
+      </div>
+    </section>
+    <div id="messages" role="log" aria-live="polite"></div>
+  </div>
+  <div id="dock">
+    <div id="status" role="status"></div>
+    <form id="compose">
+      <textarea id="draft" rows="2" maxlength="4000" placeholder="说点什么，或 @ 点名…" aria-label="群消息"></textarea>
+      <div class="tools">
+        <button type="button" id="at" aria-controls="mentions" aria-expanded="false">@ 点名</button>
+        <button type="button" id="debate" aria-pressed="false">◌ 讨论</button>
+        <button type="button" id="stop" hidden>停止生成</button>
+        <span></span>
+        <button id="send" type="submit" disabled>发送</button>
+      </div>
+      <div id="mentions" hidden></div>
+    </form>
+    <div class="foot"><span>上下文与所选角色记忆会发送至 DeepSeek</span><span>Enter 发送 · Shift + Enter 换行</span></div>
+  </div>
+</main>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <form id="settings-form">
+    <div class="dialoghead"><h2 id="settings-title">DeepSeek 设置</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
+    <label for="key">API Key</label>
+    <div class="key-field"><input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="输入或粘贴 API Key" maxlength="256"><button type="button" id="show-key" aria-controls="key" aria-pressed="false">显示</button></div>
+    <label class="check"><input id="remember" type="checkbox"> 记住密钥于此浏览器</label>
+    <label for="model">模型</label>
+    <select id="model"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select>
+    <p class="detail">网页直连 DeepSeek，各角色独立发起请求。勾选后在当前浏览器保留密钥。调用费用由你的 DeepSeek 账户承担。</p>
+    <div id="settings-error" class="form-error" role="alert"></div>
+    <div class="dialog-actions"><button type="button" id="forget">移除密钥</button><button type="button" id="test-key">测试连接</button><button type="submit" class="primary">保存设置</button></div>
+  </form>
+</dialog>
+<dialog id="profile" aria-labelledby="profile-title">
+  <form id="role-form">
+    <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
+    <div class="fields"><label>姓名<input id="role-name" maxlength="12" required></label><label>身份<input id="role-title" maxlength="24" required></label></div>
+    <label for="persona">人设 · Markdown</label>
+    <textarea id="persona" rows="4" maxlength="4000" required></textarea>
+    <label for="memory">长期记忆 · Markdown</label>
+    <textarea id="memory" rows="4" maxlength="4000" placeholder="写下希望这位成员记住的事…"></textarea>
+    <p class="detail">每位成员使用自己的角色设定与记忆，群消息对所有成员可见。</p>
+    <div id="role-error" class="form-error" role="alert"></div>
+    <div class="dialog-actions"><button type="submit" class="primary">保存角色</button></div>
+  </form>
+</dialog>
+<script type="module" src="./app.js"></script>
+</body></html>

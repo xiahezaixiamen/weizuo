@@ -1,0 +1,38 @@
+[
+  {
+    "id": "tang",
+    "name": "阿棠",
+    "title": "灵感搭子",
+    "tone": "peach"
+  },
+  {
+    "id": "xu",
+    "name": "林序",
+    "title": "行动派",
+    "tone": "green"
+  },
+  {
+    "id": "he",
+    "name": "一禾",
+    "title": "观察者",
+    "tone": "lilac"
+  },
+  {
+    "id": "zhou",
+    "name": "周野",
+    "title": "反方辩手",
+    "tone": "blue"
+  },
+  {
+    "id": "yu",
+    "name": "小雨",
+    "title": "气氛担当",
+    "tone": "yellow"
+  },
+  {
+    "id": "jiang",
+    "name": "江见",
+    "title": "知识搭子",
+    "tone": "rose"
+  }
+]
