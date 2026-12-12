@@ -86,7 +86,7 @@ def check(browser, url):
 
     layout((320, 351, 365, 366, 375, 390, 412, 510, 620, 621, 700, 768, 861, 961, 1031, 1151, 1440))
     for key in ("#settings", "#voice", "#open-personal", "#open-usage", "#open-log", "#continuous",
-                "#open-backup", "#open-library", "#open-rooms", ".conversation-remove"):
+                "#open-backup", "#open-library", "#open-rooms", ".conversation-rename", ".conversation-remove"):
         click(key)
         layout()
         if key == "#open-rooms":
@@ -210,6 +210,9 @@ def check(browser, url):
     click("#confirm-import")
     expect(loc(".member:last-child img")).to_have_attribute("src", photo)
     expect(loc(".member:first-child .blue")).to_be_visible()
+    click(".conversation-rename")
+    loc("#chat-name").fill("头像测试")
+    click("#rename-chat-form .primary")
     click("#open-backup")
     with p.expect_download() as backup:
         click("#export-room")
@@ -219,6 +222,8 @@ def check(browser, url):
     loc("#file-in").set_input_files(str(backup.value.path()))
     click("#confirm-import")
     expect(loc("#room-name")).to_have_text("日常客厅2")
+    expect(loc("#conversation-title")).to_have_text("头像测试")
+    expect(loc(".message .bubble").last).to_have_text("收到")
     expect(loc(".member:last-child img")).to_have_attribute("src", photo)
     click("#add-role")
     loc("#role-name").fill("新成员")

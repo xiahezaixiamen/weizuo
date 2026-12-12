@@ -4,7 +4,7 @@ import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-i
 import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-meter';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, visibleHistory, personaDetails, moods} from './library.js';
 import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js?v=20261212-portraits';
-import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-portraits';
+import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-rename';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 
 const $ = (id) => document.getElementById(id);
@@ -172,14 +172,55 @@ function updateRoom(updated, writes = [], people = roster) {
   scheduleBackup();
 }
 
-function renderConversations() {
+function renameConversation(chat) {
+  if (changingChat) return;
+  const dialog = $('rename-chat-dialog');
+  const input = $('chat-name');
+  const error = $('rename-chat-error');
+  input.value = chat.title;
+  error.textContent = '';
+  input.oninput = () => { error.textContent = ''; };
+  $('rename-chat-form').onsubmit = event => {
+    event.preventDefault();
+    const title = input.value.trim();
+    if (!title) {
+      error.textContent = '请输入会话名称。';
+      input.focus();
+      return;
+    }
+    if (title === chat.title) return dialog.close();
+    try {
+      const items = conversations.map(item => item.id === chat.id ? {...item, title, manualTitle: true} : item);
+      saveConversations(items, selectedChat);
+    } catch {
+      error.textContent = '名称未保存，请检查浏览器存储空间后重试。';
+      return;
+    }
+    dialog.close();
+    renderConversations(chat.id);
+    scheduleBackup();
+  };
+  dialog.showModal();
+  input.selectionStart = 0;
+  input.selectionEnd = input.value.length;
+}
+
+function renderConversations(renamedId) {
   renderStudio();
+  let renamedButton;
   $('conversations').replaceChildren(...conversations.filter(c => c.roomId === room.id).map((chat) => {
     const row = element('div', 'conversation');
     const open = element('button', 'conversation-name', chat.title);
     open.title = chat.title;
     if (chat.id === selectedChat) open.setAttribute('aria-current', 'true');
     open.onclick = () => changeConversation(chat.id);
+    const rename = element('button', 'conversation-rename');
+    rename.append(graphic('edit'));
+    rename.title = '重命名会话';
+    rename.setAttribute('aria-label', '重命名会话 ' + chat.title);
+    rename.setAttribute('aria-haspopup', 'dialog');
+    rename.onclick = () => renameConversation(chat);
+    if (chat.id === renamedId) renamedButton = rename;
     const remove = element('button', 'conversation-remove');
     remove.append(graphic('delete'));
     remove.title = '删除会话';
@@ -190,11 +231,12 @@ function renderConversations() {
       $('delete-chat-detail').textContent = '将永久删除「' + chat.title + '」内的聊天、日志、用量和来源于此会话的记忆与互动，同时清空本机自动快照。';
       $('delete-chat-dialog').showModal();
     };
-    row.append(graphic('chat'), open, remove);
+    row.append(graphic('chat'), open, rename, remove);
     return row;
   }));
   $('conversation-title').textContent = conversations.find((chat) => chat.id === selectedChat)?.title ?? '公共客厅';
   $('conversation-title').title = $('conversation-title').textContent;
+  renamedButton?.focus({preventScroll: true});
 }
 
 function showConversation(history) {
@@ -344,8 +386,9 @@ function record(sender, text, replyTo, decision) {
     localStorage.setItem(historyKey(selectedChat), JSON.stringify(messages));
     if (sender.name === '我') {
       const current = conversations.find((chat) => chat.id === selectedChat);
-      if (messages.length === 1 || conversations[0] !== current) {
-        const chat = messages.length === 1 ? {...current, title: titleFrom(text)} : current;
+      const autoTitle = messages.length === 1 && !current.manualTitle;
+      if (autoTitle || conversations[0] !== current) {
+        const chat = autoTitle ? {...current, title: titleFrom(text)} : current;
         saveConversations([chat, ...conversations.filter((item) => item.id !== selectedChat)], selectedChat);
         renderConversations();
       }

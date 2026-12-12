@@ -29,7 +29,7 @@ function capture(single) {
       const books = read(notebookKey(c.id), {});
       for (const message of messages) referenced.add(message.roleId);
       for (const id of Object.keys(books)) referenced.add(id);
-      return {id: c.id, title: c.title, messages, books};
+      return {id: c.id, title: c.title, ...(c.manualTitle ? {manualTitle: true} : {}), messages, books};
     });
     return {...r, chats};
   });
@@ -160,7 +160,7 @@ async function restore(data) {
     const omitted = {};
     for (const chat of item.chats) {
       const chatId = chatIds.get(chat.id);
-      added.push({id: chatId, title: chat.title, roomId: id});
+      added.push({id: chatId, title: chat.title, roomId: id, ...(chat.manualTitle === true ? {manualTitle: true} : {})});
       const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood}) => ({
         name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo,
         ...(delivery === 'voice' ? {delivery, mood} : {})

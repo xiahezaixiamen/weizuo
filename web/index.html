@@ -8,7 +8,7 @@
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./style.css?v=20261212-portraits">
+<link rel="stylesheet" href="./style.css?v=20261212-rename">
 <link rel="stylesheet" href="./studio.css?v=20261212-portraits">
 <link rel="stylesheet" href="./usage.css?v=20261212-portraits">
 </head>
@@ -139,6 +139,14 @@
   </section>
   <p id="voice-error" class="form-error" role="alert"></p>
   <div class="dialog-actions"><button id="save-voice">保存设置</button><button id="join-voice" class="primary">进入语音房间</button></div>
+</dialog>
+<dialog id="rename-chat-dialog" aria-labelledby="rename-chat-title">
+  <form id="rename-chat-form">
+    <div class="dialoghead"><h2 id="rename-chat-title">重命名会话</h2></div>
+    <input id="chat-name" aria-label="会话名称" placeholder="输入会话名称" maxlength="120" autocomplete="off" autofocus>
+    <p id="rename-chat-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" class="close">取消</button><button type="submit" class="primary">保存</button></div>
+  </form>
 </dialog>
 <dialog id="delete-chat-dialog" aria-labelledby="delete-chat-title" aria-describedby="delete-chat-detail">
   <form id="delete-chat-form">
@@ -287,5 +295,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-portraits"></script>
+<script type="module" src="./app.js?v=20261212-rename"></script>
 </body></html>

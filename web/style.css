@@ -56,8 +56,10 @@ button.primary:hover:enabled { background: #4640c3; color: white; }
 .conversation-name, #conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-name { display: block; flex: 1; text-align: left; min-width: 0; font-size: .9rem; padding: 11px 5px 11px 8px; }
 .conversation-name:hover:enabled { background: transparent; color: inherit; }
-.conversation-remove { padding: 0; width: 32px; height: 32px; color: var(--muted); flex: none; }
-.conversation-remove .glyph { width: 16px; height: 16px; }
+.conversation-rename, .conversation-remove { padding: 0; width: 32px; height: 32px; color: var(--muted); flex: none; }
+.conversation button .glyph { width: 16px; height: 16px; }
+.conversation:has([aria-current=true]) .conversation-rename { color: var(--brand); }
+.conversation-rename:hover:enabled { background: #dedcfe; color: #463eb9; }
 .conversation-remove:hover:enabled { background: #fbe4e7; color: #ad304c; }
 .member-head { display: flex; align-items: center; justify-content: space-between; margin: 19px 0 6px; padding-top: 13px; border-top: 1px solid var(--line); }
 #add-role:hover:enabled { color: var(--brand); }
@@ -81,8 +83,8 @@ small { font-size: .793rem; color: var(--muted); font-weight: 400; }
 .rose { background: #ffe4f0; }
 #side footer { display: flex; align-items: center; gap: 8px; padding: 19px 8px max(20px, env(safe-area-inset-bottom)); margin-top: auto; border-top: 1px solid var(--line); font-size: .78rem; color: var(--muted); }
 #side footer .glyph { width: 15px; height: 15px; }
-@media (hover: hover) {
-  .conversation:not(:hover,:focus-within) .conversation-remove { opacity: 0; }
+@media (pointer: coarse) {
+  .conversation-rename, .conversation-remove { width: 38px; height: 38px; }
 }
 
 /* The room */
@@ -157,6 +159,7 @@ dialog {
   padding: 24px; color: inherit; box-shadow: 0 24px 80px #27224d2b;
 }
 dialog::backdrop { background: #20203d57; backdrop-filter: blur(3px); }
+#rename-chat-dialog { width: min(420px, calc(100% - 28px)); }
 dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #profile, #log-dialog { scroll-padding: 75px 0; }
 #profile .dialoghead, #log-dialog .dialoghead { position: sticky; top: -24px; background: white; padding-block: 15px; margin-block: -15px -8px; z-index: 1; }
