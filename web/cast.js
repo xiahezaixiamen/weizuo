@@ -30,7 +30,7 @@ export function moodBadge(room, role) {
 
 function peoplePanel() {
   const {room, roles} = ctx.state();
-  $('cast-create').disabled = $('cast-import').disabled = roles.length >= 12;
+  $('cast-create').disabled = $('cast-from-chat').disabled = $('cast-import').disabled = roles.length >= 12;
   $('growth').hidden = true;
   $('cast-list').replaceChildren(...roles.map(role => {
     const row = el('div', 'cast-person');
@@ -182,6 +182,7 @@ export function initCast(context) {
   $('open-cast').onclick = () => open('people');
   $('open-dimensions').onclick = () => openPair($('filter-member').value,'');
   $('cast-create').onclick = () => { $('cast').close(); ctx.openRole(); };
+  $('cast-from-chat').onclick = () => { $('cast').close(); ctx.openRole(); $('open-archive').click(); };
   $('cast-import').onclick = () => { $('cast').close(); $('open-backup').click(); $('file-in').click(); };
   for (const tab of $('cast-tabs').children) tab.onclick = () => setPanel(tab.dataset.panel);
   $('view-role').onchange = () => choosePeer($('view-other').value);

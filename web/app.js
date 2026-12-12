@@ -1,5 +1,7 @@
 import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech, refreshRoomUsage, retainDailyCost} from './usage.js?v=20261212-life';
-import {initCast, moodBadge, openPair} from './cast.js';
+import {initCast, moodBadge, openPair} from './cast.js?v=20261212-import';
+import {archiveContext} from './role-archive.js';
+import {initChatImport, prepareArchive, applyArchive, archiveSaved} from './chat-import.js';
 import {feeling, recordLife, lifeContext} from './life.js';
 import {allowInitiative, resetIdle} from './initiative.js';
 import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-meter';
@@ -7,7 +9,7 @@ import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-i
 import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-life';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, visibleHistory, personaDetails, moods} from './library.js?v=20261212-life';
 import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations, renderBondNotices} from './studio.js?v=20261212-life';
-import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-life';
+import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-import';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 
 const $ = (id) => document.getElementById(id);
@@ -334,6 +336,7 @@ async function removeRoom(id) {
   if (!await changeConversation(next, items, undefined, spaces)) return false;
   for (const prefix of ['weizuo.initiative.', 'weizuo.spent.']) localStorage.removeItem(prefix + id);
   localStorage.removeItem('weizuo.initiative.' + id + '.last');
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith('weizuo.archive.' + id + '.')) sessionStorage.removeItem(key);
   for (const c of removed) {
     for (const key of [historyKey(c.id), notebookKey(c.id), logKey(c.id), usageKey(c.id)]) localStorage.removeItem(key);
     drafts.delete(c.id);
@@ -546,6 +549,7 @@ async function testKey() {
 
 function openRole(role, template) {
   editing = role;
+  prepareArchive(room,role);
   const base = role || template;
   $('profile-title').textContent = role ? role.name + ' · 角色设定' : '添加角色';
   $('role-name').value = template ? template.name.slice(0,10) + '副本' : role?.name ?? '';
@@ -564,6 +568,22 @@ function openRole(role, template) {
   sidebar(false);
   $('profile').showModal();
   $('profile').scrollTop = 0;
+}
+
+async function summarize(messages, parse) {
+  const usage = startUsage(null,{name:'整理聊天档案'},model,{started:Date.now(),thinking:false});
+  let status = 'failed';
+  try {
+    const result = await request('/chat/completions',key,AbortSignal.timeout(120000),{
+      model, thinking:{type:'disabled'}, max_tokens:4096, stream:false, messages
+    });
+    receiveUsage(usage,result);
+    const docs = parse(result);
+    status = 'done';
+    return docs;
+  } finally {
+    finishUsage(usage,status);
+  }
 }
 
 let design;
@@ -635,6 +655,8 @@ function saveRole(event) {
     const updated = structuredClone(room);
     if (!editing) updated.members.push(changed.id);
     updated.privateNotes[changed.id] = $('memory').value.trim();
+    const replacingArchive = !!room.chatProfiles?.[changed.id];
+    applyArchive(updated,changed.id);
     const writes = [];
     const notes = $('auto-notes');
     const original = notebooks[changed.id];
@@ -650,6 +672,7 @@ function saveRole(event) {
         f.source?.chat === selectedChat && removed.includes(f.text) && !f.revisions.length));
     }
     updateRoom(updated, writes, next);
+    archiveSaved(replacingArchive);
   } catch {
     $('role-error').textContent = '无法保存角色，请检查浏览器存储空间。';
     $('role-error').scrollIntoView({block:'center'});
@@ -856,10 +879,12 @@ async function speak(role, target, turn, options) {
     const requestInput = turn.personal ? [input[0], {
       role: 'user', content: '用户确认提供的个人资料：' + JSON.stringify(turn.personal.text) + '\n\n' + input[1].content
     }] : input;
+    const archive = archiveContext(room,role.id,target.name === '我' && !turn.proactive,topic);
     const result = await request('/chat/completions', turn.key, signal, {
       model: turn.log.model, thinking: {type: call.thinking ? 'enabled' : 'disabled'},
       ...(call.thinking ? {reasoning_effort: 'low'} : {}),
-      max_tokens: call.thinking ? 4096 : 700, stream: false, messages: requestInput
+      max_tokens: call.thinking ? 4096 : 700, stream: false,
+      messages: archive ? [{role:'system',content:system + '\n' + archive},requestInput[1]] : requestInput
     });
     receiveUsage(usage, result);
     if (turn.controller.signal.aborted) {
@@ -1207,6 +1232,7 @@ const context = {
 };
 initStudio(context);
 initBackups(context);
+initChatImport({...context, summarize, scheduleBackup, model:() => model});
 initCast(context);
 setInterval(() => {
   if (!room || document.hidden) return;

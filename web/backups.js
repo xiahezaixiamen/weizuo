@@ -1,5 +1,6 @@
 import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js?v=20261212-life';
 import {origins} from './life.js';
+import {sections, validArchive} from './role-archive.js';
 
 const $ = id => document.getElementById(id);
 const version = 1;
@@ -21,7 +22,7 @@ function capture(single) {
   // without including roles that have only participated in other rooms.
   const referenced = new Set();
   const archived = spaces.map(r => {
-    for (const id of [...r.members, ...Object.keys(r.privateNotes)]) referenced.add(id);
+    for (const id of [...r.members, ...Object.keys(r.privateNotes), ...Object.keys(r.chatProfiles ?? {})]) referenced.add(id);
     for (const f of r.facts) {
       for (const id of [f.owner, f.other, ...f.audience ?? []]) referenced.add(id);
     }
@@ -41,6 +42,7 @@ function capture(single) {
     roles: people.map(publicRole),
     rooms: archived.map(r => ({
       ...r, privateNotes: Object.fromEntries(Object.entries(r.privateNotes).filter(([id]) => ids.has(id))),
+      chatProfiles: Object.fromEntries(Object.entries(r.chatProfiles ?? {}).filter(([id]) => ids.has(id))),
       facts: r.facts.filter(f => included(f.owner) && included(f.other))
         .map(f => f.audience ? {...f, audience: f.audience.filter(id => ids.has(id))} : f)
         .filter(f => f.audience?.length !== 0),
@@ -100,6 +102,8 @@ function validate(data) {
     ensure(Array.isArray(room.chats) && room.chats.length && unique(room.chats.map(c => c.id)));
     ensure(plain(room.privateNotes) && plain(room.omitted) && Array.isArray(room.facts));
     for (const [id, text] of Object.entries(room.privateNotes)) ensure(ids.has(id) && string(text, 4000));
+    ensure(plain(room.chatProfiles ?? {}));
+    for (const [id, profile] of Object.entries(room.chatProfiles ?? {})) ensure(ids.has(id) && validArchive(profile));
     for (const chat of room.chats) {
       ensure(validId(chat.id) && string(chat.title, 120) && Array.isArray(chat.messages) && plain(chat.books));
       for (const m of chat.messages) {
@@ -190,6 +194,9 @@ async function restore(data) {
     }));
     spaces.push({id, name: uniqueName(item.name, spaces.map(r => r.name), 30), mode: item.mode, rules: item.rules,
       members: item.members.map(mapId), facts, omitted,
+      chatProfiles: Object.fromEntries(Object.entries(item.chatProfiles ?? {}).map(([key, p]) => [
+        mapId(key), {seen:p.seen, docs:Object.fromEntries(Object.keys(sections).map(k => [k,p.docs[k]]))}
+      ])),
       privateNotes: Object.fromEntries(Object.entries(item.privateNotes).map(([key, value]) => [mapId(key), value]))});
   }
   if (!await ctx.changeConversation(added[0].id, [...added, ...conversations], undefined, spaces, people, writes)) {

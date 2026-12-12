@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="./studio.css?v=20261212-life">
 <link rel="stylesheet" href="./usage.css?v=20261212-life">
 <link rel="stylesheet" href="./life.css?v=20261212-life">
+<link rel="stylesheet" href="./chat-import.css?v=20261212-import">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -214,6 +215,7 @@
   <div class="segments" id="cast-tabs"><button data-panel="people">房间角色</button><button data-panel="bonds">关系与往事</button><button data-panel="idle">主动聊天</button></div>
   <section id="cast-people">
     <div class="cast-actions cast-tools"><button id="cast-create" class="primary">新建角色</button><button id="cast-import">批量导入</button><button id="cast-members">调整成员</button></div>
+    <button id="cast-from-chat" class="from-chat"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg>从聊天记录创建角色<small>微信 / QQ</small></button>
     <div id="cast-list"></div>
     <p class="detail">点角色看成长记录和生活片段。心情由近期公开互动推测，约 6 小时后恢复平静。</p>
     <section id="growth" hidden>
@@ -254,6 +256,7 @@
 <dialog id="profile" aria-labelledby="profile-title">
   <form id="role-form">
     <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
+    <button id="open-archive" type="button" class="from-chat"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><span>从聊天记录生成档案</span></button>
     <div class="portrait-editor">
       <button id="profile-avatar" class="icon" type="button" aria-label="更换角色头像" title="选择头像图片"></button>
       <div class="portrait-actions">
@@ -368,5 +371,58 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-life"></script>
+<dialog id="chat-import" aria-labelledby="import-title">
+  <div class="dialoghead"><h2 id="import-title">从聊天记录创建角色</h2><button class="icon" id="import-close" aria-label="关闭导入">×</button></div>
+  <section id="import-pick">
+    <p class="detail">选择你和对方的微信或 QQ 文字记录，生成 8 份可编辑的 Markdown 档案，记录说话习惯、共同经历和相处方式。</p>
+    <button id="choose-transcript"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><strong>选择聊天记录</strong><small>TXT · MD · JSON · JSONL · CSV　≤ 32 MB</small></button>
+    <input id="transcript" type="file" accept=".txt,.md,.markdown,.json,.jsonl,.csv" hidden>
+    <p class="detail">先在本机解析和预览，确认后才发送给 DeepSeek。请只使用获准处理的记录。生成的角色为 AI 模拟。</p>
+    <details><summary>支持哪些格式？</summary>
+      <p class="detail">支持带发言人的可读文字记录、含 messages 的 JSON 和含发送者及内容列的 CSV。不能直接读取加密备份、数据库、图片或语音。可按下方示例整理成 TXT。</p>
+      <pre>2025-05-01 18:15:02 我(100001)
+周六要去看海吗？
+2025-05-01 18:16:10 小满(100002)
+去呀，带上相机！</pre>
+      <pre>我：周六要去看海吗？
+小满：去呀，带上相机！</pre>
+    </details>
+    <div id="import-recovery" hidden><p class="detail"></p><button id="forget-progress">清除进度</button></div>
+    <button id="back-archive" hidden>返回原档案</button>
+  </section>
+  <section id="import-check" hidden>
+    <div class="import-row"><p id="import-count" class="detail"></p><button id="reselect">换文件</button></div>
+    <div class="fields"><label>对方 · 生成角色<select id="import-other"></select></label><label>我 · 仅作上下文<select id="import-me"></select></label></div>
+    <details id="import-filter"><summary>日期范围与额外脱敏</summary>
+      <div class="fields"><label>开始日期<input type="date" id="import-start"></label><label>结束日期<input type="date" id="import-end"></label></div>
+      <label>另外隐藏这些词<input id="import-words" maxlength="400" placeholder="真实姓名、地名等，用逗号分隔"></label>
+      <p class="detail">限定日期时会跳过没有日期的消息。自动隐藏常见手机号、长号码、邮箱、链接和 wxid，仍可能遗漏其他隐私。</p>
+    </details>
+    <div id="preview-box">
+      <div class="import-row"><strong>发送预览</strong><small>取消勾选即可排除</small></div>
+      <div id="import-preview"></div>
+      <div class="import-row"><button id="prev-lines">上一页</button><small id="preview-page"></small><button id="next-lines">下一页</button></div>
+    </div>
+    <div><strong id="import-plan"></strong><p id="import-estimate" class="detail"></p></div>
+    <p id="import-disclosure" class="detail"></p>
+    <button id="import-analyze" class="primary">确认发送并分析</button>
+  </section>
+  <section id="import-progress" hidden>
+    <strong id="progress-label" role="status"></strong>
+    <progress id="archive-meter"></progress>
+    <p class="detail">每段完成后暂存摘要和进度。刷新本标签页后，选回同一文件和筛选条件即可继续。关闭标签页可能丢失进度。</p>
+    <button id="import-pause">完成本段后暂停</button>
+  </section>
+  <section id="import-review" hidden>
+    <p class="detail" id="archive-summary"></p>
+    <div id="archive-tabs" role="group" aria-label="档案文档"></div>
+    <div class="import-row"><label id="doc-label" for="archive-text"></label><small id="archive-length"></small></div>
+    <textarea id="archive-text" rows="9" maxlength="2400"></textarea>
+    <p class="detail">请核对推断和敏感信息。保存后仅此角色在本房间发言时会将相关片段发给 DeepSeek。明文房间备份包含档案，单独导出的角色卡不包含。</p>
+    <div class="import-row archive-tools"><button id="archive-more">追加记录</button><button id="archive-export">导出 8 份 MD</button><button id="archive-remove">移除档案</button></div>
+    <button id="archive-use" class="primary">应用到角色设定</button>
+  </section>
+  <p id="import-error" class="form-error" role="alert"></p>
+</dialog>
+<script type="module" src="./app.js?v=20261212-import"></script>
 </body></html>
