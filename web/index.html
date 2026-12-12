@@ -9,7 +9,7 @@
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./style.css?v=20261212-rename">
-<link rel="stylesheet" href="./studio.css?v=20261212-relations">
+<link rel="stylesheet" href="./studio.css?v=20261212-history">
 <link rel="stylesheet" href="./usage.css?v=20261212-portraits">
 </head>
 <body>
@@ -98,7 +98,10 @@
 <dialog id="library" aria-labelledby="library-title">
   <div class="dialoghead"><h2 id="library-title">记忆宫殿</h2><button class="icon close" aria-label="关闭记忆宫殿">×</button></div>
   <div class="segments" id="scopes"><button data-scope="room">房间共识</button><button data-scope="user">关于我</button><button data-scope="role">角色摘记</button><button data-scope="relation">关系网</button></div>
-  <p class="detail" id="scope-note"></p>
+  <div class="scope-intro">
+    <p class="detail" id="scope-note"></p>
+    <button id="open-bond-history" aria-haspopup="dialog" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#log"/></svg>关系历程</button>
+  </div>
   <div id="network" hidden></div>
   <section id="bonds" aria-label="成员相处近况" hidden>
     <div class="bond-heading"><h3>相处近况</h3><small>根据最近 8 次互动推测</small></div>
@@ -107,6 +110,19 @@
   </section>
   <div class="memory-tools"><input id="search-facts" type="search" placeholder="搜索记忆" aria-label="搜索记忆"><select id="filter-member" aria-label="筛选成员"></select><button id="new-fact" class="primary">添加记忆</button></div>
   <div id="facts"></div><p class="form-error" id="library-error" role="alert"></p>
+</dialog>
+<dialog id="bond-history" aria-labelledby="history-title">
+  <div class="dialoghead"><h2 id="history-title">关系历程</h2><button class="icon close" aria-label="关闭关系历程">×</button></div>
+  <p id="history-summary" class="detail" aria-live="polite"></p>
+  <div class="history-filters">
+    <select id="history-member" aria-label="按成员查看历程"></select>
+    <select id="history-pair" aria-label="按两人组合查看历程"></select>
+  </div>
+  <div id="history-scroll" tabindex="0" role="region" aria-label="按时间倒序排列的关系变化">
+    <div id="history-list"></div>
+    <button id="history-more" hidden>加载更早的记录</button>
+  </div>
+  <p class="detail history-note">根据当时最近 8 次互动推测。更正、忘记互动或删除会话后，历程会随之更新。</p>
 </dialog>
 <dialog id="fact-editor" aria-labelledby="fact-title">
   <form id="fact-form">
@@ -300,5 +316,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-relations"></script>
+<script type="module" src="./app.js?v=20261212-history"></script>
 </body></html>

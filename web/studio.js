@@ -1,5 +1,5 @@
 import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-relations';
-import {relationships, impression, disputeFor} from './relations.js';
+import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-history';
 import {editSound, soundValues} from './voice.js?v=20261212-meter';
 import {editPortrait, portraitValues} from './portraits.js';
 
@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 let ctx, el, editingRoom, editingFact;
 let scope = 'room';
 let selectedPair = '';
+const historyPageSize = 30;
+let historyLimit = historyPageSize;
 const presets = {
   日常客厅: ['natural', '轻松聊天，先接住当下的感受。', ['tang', 'yu', 'he']],
   创业会议室: ['discuss', '围绕用户、成本和执行难点讨论。有人提出方案时，给出可以验证的小实验。', ['xu', 'zhou', 'jiang']],
@@ -124,6 +126,7 @@ function setScope(value) {
   $('scope-note').textContent = hints[scope];
   $('search-facts').value = '';
   $('new-fact').hidden = value === 'relation';
+  $('open-bond-history').hidden = value !== 'relation';
   $('filter-member').hidden = value === 'room';
   $('library-error').textContent = '';
   roleOptions($('filter-member'), roles, [new Option('全部成员', '')]);
@@ -183,6 +186,12 @@ function drawGraph(roles, pairs) {
   }
 }
 
+function portraitsOf(a, b) {
+  const portraits = el('span', 'bond-portraits');
+  portraits.append(ctx.avatar(a), ctx.avatar(b));
+  return portraits;
+}
+
 function drawBonds(room, roles, pairs, selected, conversations) {
   const root = $('bonds');
   const list = $('bond-list');
@@ -212,11 +221,9 @@ function drawBonds(room, roles, pairs, selected, conversations) {
     row.setAttribute('aria-pressed', String(!!current));
     const names = a.name + ' · ' + b.name;
     row.title = current ? '查看其他组合' : '查看' + names + '的相处记录';
-    const portraits = el('span', 'bond-portraits');
-    portraits.append(ctx.avatar(a), ctx.avatar(b));
     const label = el('strong');
     label.append(el('span', '', a.name), ' · ', el('span', '', b.name));
-    row.append(portraits, label, el('span', 'bond-label', pair.label),
+    row.append(portraitsOf(a, b), label, el('span', 'bond-label', pair.label),
       el('small', '', pair.events.length + ' 次'), el('span', 'bond-arrow', current ? '收起' : '详情'));
     list.append(row);
   }
@@ -237,10 +244,84 @@ function drawBonds(room, roles, pairs, selected, conversations) {
   const dispute = disputeFor(current);
   if (dispute) add('上次分歧', member(dispute.owner).name + '说「' + dispute.text + '」');
   if (detail.children.length === 1) detail.append(el('p', '', '更多交流后，这里会显示双方的接话习惯和主动提过的偏好。'));
+  detail.append(button('查看两人的历程', openBondHistory));
+}
+
+function openBondHistory() {
+  resetHistory($('filter-member').value, selectedPair);
+  $('bond-history').showModal();
+}
+
+function resetHistory(member, pair) {
+  historyLimit = historyPageSize;
+  drawHistory(member, pair);
+  $('history-scroll').scrollTop = 0;
+}
+
+function drawHistory(member = $('history-member').value, pair = $('history-pair').value) {
+  const {room, roster, conversations, selectedChat, messages} = ctx.state();
+  // Departed members are still part of this room's past, never its active graph.
+  const people = new Map(roster.map(r => [r.id, r]));
+  const pairs = relationships({...room, members: [...people.keys()]});
+  const involved = new Set(pairs.flatMap(p => [p.a, p.b]));
+  const present = new Set(room.members);
+  const name = id => people.get(id).name + (present.has(id) ? '' : '（已离开）');
+  const names = p => name(p.a) + ' · ' + name(p.b);
+  const members = roster.filter(r => present.has(r.id) || involved.has(r.id));
+  const filter = $('history-member'), combo = $('history-pair');
+  filter.replaceChildren(new Option('全部成员', ''), ...members.map(r => new Option(name(r.id), r.id)));
+  filter.value = member;
+  const choices = pairs.filter(p => !member || p.a === member || p.b === member);
+  combo.replaceChildren(new Option('全部组合', ''), ...choices.map(p => new Option(names(p), p.key)));
+  const current = choices.find(p => p.key === pair);
+  if (current) combo.value = current.key;
+  const visible = current ? [current] : choices;
+  const changes = relationshipHistory(visible);
+  $('history-summary').textContent = room.name + ' · ' + visible.length + ' 组成员 · ' + changes.length + ' 条记录';
+  const list = $('history-list');
+  list.replaceChildren();
+  if (!changes.length) list.append(el('p', 'detail blank', member ? '这位成员还没有与其他人直接接话。' : '成员之间第一次接话后，历程就会从这里开始。'));
+  const history = roomHistory(room, conversations, selectedChat, messages);
+  let day = '';
+  for (const change of changes.slice(0, historyLimit)) {
+    const {a, b, from, label, kind, count, support, opposed, fact: f} = change;
+    const date = new Date(change.time);
+    const stamp = date.toLocaleDateString('zh-CN', {year: 'numeric', month: 'long', day: 'numeric'});
+    if (stamp !== day) {
+      day = stamp;
+      list.append(el('h3', 'history-date', day));
+    }
+    const row = el('article', 'milestone ' + kind);
+    const head = el('div', 'history-head');
+    const time = el('time', '', date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false}));
+    head.append(el('strong', '', names(change)), time);
+    const transition = el('div', 'history-change');
+    transition.append(from || '初次接话', el('span', '', '→'), el('span', 'bond-label', label));
+    const quote = el('p', 'history-quote');
+    quote.append(el('b', '', people.get(f.owner).name + ' · ' + f.category + (f.revisions?.length ? '（已更正）' : '')), f.text);
+    const foot = el('div', 'history-evidence');
+    const evidence = [support && support + ' 次认同或补充', opposed && opposed + ' 次质疑'].filter(Boolean);
+    foot.append(el('span', '', from ? '近 ' + count + ' 次中，' + (evidence.join('，') || '均为交流或修正') : '两人第一次直接对话'));
+    const source = f.source;
+    const original = source && history(source.chat)[source.index];
+    if (original && (!original.roleId || original.roleId === f.owner)) {
+      const jump = button('查看原话', async () => {
+        $('bond-history').close();
+        $('library').close();
+        await ctx.jump(source);
+      });
+      jump.title = conversations.find(c => c.id === source.chat)?.title ?? '';
+      foot.append(jump);
+    } else foot.append(el('span', '', '暂无原话'));
+    row.append(portraitsOf(people.get(a), people.get(b)), head, transition, quote, foot);
+    list.append(row);
+  }
+  $('history-more').hidden = changes.length <= historyLimit;
 }
 
 export function refreshRelations() {
   if ($('library').open && scope === 'relation') renderFacts();
+  if ($('bond-history').open) drawHistory();
 }
 
 function renderFacts() {
@@ -406,5 +487,10 @@ export function initStudio(context) {
   for (const option of $('scopes').children) option.onclick = () => setScope(option.dataset.scope);
   $('new-fact').onclick = () => editFact();
   $('filter-member').onchange = () => { selectedPair = ''; renderFacts(); };
+  $('open-bond-history').onclick = openBondHistory;
+  $('history-member').onchange = () => resetHistory($('history-member').value, '');
+  $('history-pair').onchange = () => resetHistory($('history-member').value, $('history-pair').value);
+  $('history-more').onclick = () => { historyLimit += historyPageSize; drawHistory(); };
+  $('bond-history').onclose = () => $('history-list').replaceChildren();
   $('search-facts').oninput = renderFacts;
 }

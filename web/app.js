@@ -3,7 +3,7 @@ import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './cha
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261212-meter';
 import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-relations';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, visibleHistory, personaDetails, moods} from './library.js?v=20261212-relations';
-import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations} from './studio.js?v=20261212-relations';
+import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations} from './studio.js?v=20261212-history';
 import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-rename';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 

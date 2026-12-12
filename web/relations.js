@@ -1,4 +1,4 @@
-// One source of truth for the graph and the speakers. Nothing here is stored:
+// One source of truth for the graph, timeline and speakers. Nothing here is stored:
 // editing, forgetting or removing a source chat must also change the relationship.
 const windowSize = 8;
 const timeOf = f => f.revisions?.[0]?.time ?? f.time;
@@ -21,6 +21,10 @@ export function relationships(room, speaker) {
 function describe(pair) {
   const events = pair.events.sort((a, b) => timeOf(a) - timeOf(b));
   const recent = events.slice(-windowSize);
+  return {...pair, recent, ...classify(recent), last: timeOf(events.at(-1))};
+}
+
+function classify(recent) {
   const count = recent.length;
   const support = recent.filter(f => f.category === '认同' || f.category === '补充').length;
   const challenges = recent.filter(f => f.category === '质疑');
@@ -37,7 +41,25 @@ function describe(pair) {
   } else if (opposed >= 2 && support >= 2) {
     label = '求同存异';
   }
-  return {...pair, recent, support, opposed, kind, label, last: timeOf(events.at(-1))};
+  return {support, opposed, kind, label};
+}
+
+// Replay the same rolling window at each interaction, keeping only transitions.
+// Corrections belong at the original interaction time, not the time of the edit.
+export function relationshipHistory(pairs) {
+  const changes = [];
+  for (const {a, b, events} of pairs) {
+    let from = '';
+    for (let i = 0; i < events.length; i++) {
+      const recent = events.slice(Math.max(0, i + 1 - windowSize), i + 1);
+      const state = classify(recent);
+      if (state.label === from) continue;
+      const fact = events[i];
+      changes.push({a, b, from, ...state, count: recent.length, fact, time: timeOf(fact)});
+      from = state.label;
+    }
+  }
+  return changes.reverse().sort((a, b) => b.time - a.time);
 }
 
 // Only match explicit first-person declarations in public speech. Keep the wording

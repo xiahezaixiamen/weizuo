@@ -22,8 +22,12 @@
 .people label:has(:checked) { background: var(--wash); color: #514bbf; }
 .people input { margin-left: auto; }
 .people .avatar { width: 25px; height: 25px; }
-#library { width: min(624px, calc(100% - 24px)); }
+#library, #bond-history { width: min(624px, calc(100% - 24px)); }
 #library-title { word-break: break-all; }
+.scope-intro { display: flex; align-items: center; gap: 16px; }
+#open-bond-history { flex: none; color: var(--brand); background: var(--wash); border-color: transparent; font-size: .85rem; }
+#open-bond-history:hover { background: #e1e0ff; }
+#open-bond-history .glyph { width: 17px; height: 17px; }
 .segments, .memory-tools, .archive-tools, .snapshot, #voice-bar, #traits label { display: flex; align-items: center; gap: 8px; }
 .segments { margin: 17px 0 12px; background: var(--paper); border-radius: 12px; padding: 4px; gap: 2px; }
 .segments button { flex: 1; font-size: .87rem; white-space: nowrap; padding: 7px 4px; border: none !important; }
@@ -74,6 +78,35 @@
 #bond-detail p { margin-top: 6px; }
 #bond-detail b { font-weight: 600; margin-right: 9px; }
 .bond-counts { font-size: .79rem; color: var(--muted); }
+#bond-history[open] { display: flex; flex-direction: column; height: min(780px, calc(100dvh - 32px)); }
+#bond-history::backdrop { background: #29275333; }
+.history-filters { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; margin: 15px 0 5px; }
+#history-scroll { flex: 1; min-height: 110px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 6px 4px 2px; }
+.history-date { display: flex; align-items: center; gap: 12px; margin: 15px 0; color: var(--muted); font-size: .79rem; font-weight: 500; }
+.history-date::after { content: ''; background: var(--line); height: 1px; flex: 1; }
+.milestone {
+  display: grid; position: relative; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: 6px 14px; overflow-wrap: anywhere;
+}
+.milestone:has(+ .milestone) { padding-bottom: 20px; }
+.milestone:has(+ .milestone)::before { content: ''; position: absolute; left: 24px; top: 36px; bottom: 8px; width: 2px; background: var(--line); }
+.milestone > :not(.bond-portraits) { grid-column: 2; }
+.history-head, .history-change, .history-evidence { display: flex; gap: 9px; align-items: center; }
+.history-head, .history-evidence { justify-content: space-between; }
+.history-head strong { font-size: .94rem; font-weight: 600; }
+.history-head time, .history-evidence { font-size: .77rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.history-change { font-size: .82rem; color: var(--muted); }
+.history-change .bond-label { font-weight: 550; }
+.history-quote { font-size: .87rem; line-height: 1.65; white-space: pre-wrap; margin-top: 2px; }
+.history-quote b { font-size: .8rem; font-weight: 500; margin-right: 9px; color: var(--muted); }
+.history-evidence { flex-wrap: wrap; gap: 0 6px; min-height: 32px; }
+#bond-detail button, #bond-history .history-evidence button {
+  color: var(--brand); min-height: 34px; padding: 6px 7px; font-size: .8rem; border-color: transparent;
+}
+#bond-detail button { margin: 4px 0 0 -7px; }
+#bond-history .history-evidence button { margin-left: auto; padding-inline: 4px; }
+#history-more { width: 100%; color: var(--brand); margin-top: 14px; }
+.history-note { padding-top: 12px; border-top: 1px solid var(--line); font-size: .76rem; }
 #backup .detail { margin: 12px 0; }
 .archive-tools { display: grid; grid-template-columns: 1fr 1.3fr 1fr; }
 .archive-tools button { padding-inline: 4px; }
@@ -171,6 +204,16 @@
   #side footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width:510px) {
+  .scope-intro { gap: 10px; }
+  #open-bond-history { padding-inline: 8px; gap: 4px; font-size: .8rem; }
+  .history-filters { grid-template-columns: minmax(104px, 2fr) minmax(0, 3fr); gap: 7px; margin-top: 12px; }
+  #bond-history select { padding-inline: 6px; }
+  .milestone { gap: 6px 9px; }
+  .milestone:has(+ .milestone)::before { left: 20px; top: 32px; }
+  .history-evidence { font-size: .73rem; }
+  #bond-history .history-evidence button { padding-inline: 2px; }
+  .history-head strong { font-size: .88rem; }
+  .history-note { padding-top: 9px; }
   #bonds .bond { gap: 7px; padding-inline: 3px; }
   .bond-heading small, .bond small, .bond-label { font-size: .71rem; }
   .bond strong { font-size: .81rem; }
@@ -200,6 +243,9 @@
 }
 @media (max-width:365px) {
   .bond-portraits { display: none; }
+  .milestone { grid-template-columns: 6px minmax(0, 1fr); }
+  .milestone::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); grid-area: 1/1; }
+  .milestone:has(+ .milestone)::before { left: 2px; top: 21px; bottom: 0; }
   #at span, #dictate .glyph { display: none; }
   #voice-bar button { font-size: .72rem; padding-inline: 4px; }
   .top-actions { gap: 1px; }
