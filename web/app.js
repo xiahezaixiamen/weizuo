@@ -3,7 +3,7 @@ import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './cha
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261212-meter';
 import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-relations';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, visibleHistory, personaDetails, moods} from './library.js?v=20261212-relations';
-import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations} from './studio.js?v=20261212-history';
+import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations, renderBondNotices} from './studio.js?v=20261212-notices';
 import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-rename';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 
@@ -167,6 +167,7 @@ function updateRoom(updated, writes = [], people = roster) {
   if (writes.some(([key]) => key === notebookKey(selectedChat))) notebooks = read(notebookKey(selectedChat), {});
   renderMembers();
   if (refreshPortraits) refreshMessageAvatars();
+  renderBondNotices();
   renderStudio();
   updateControls();
   scheduleBackup();
@@ -250,6 +251,7 @@ function showConversation(history) {
   lastPost.clear();
   $('empty').hidden = Boolean(messages.length);
   messages.forEach(showMessage);
+  renderBondNotices();
   loadLog(selectedChat);
   loadUsage(selectedChat, messages, entry => avatar(speaker(entry) ?? entry));
   setPersonalChat(selectedChat);
@@ -294,6 +296,7 @@ async function changeConversation(id, items = conversations, removedId, spaces =
       report();
     }
     if (removedId) {
+      if (!switching) renderBondNotices();
       localStorage.removeItem(historyKey(removedId));
       localStorage.removeItem(notebookKey(removedId));
       localStorage.removeItem(logKey(removedId));
@@ -816,7 +819,7 @@ async function speak(role, target, turn, options) {
         const updated = {...room, facts};
         saveConversations(conversations, selectedChat, rooms.map(r => r.id === room.id ? updated : r), roster, writes);
         if (writes.length) notebooks = writes[0][1];
-        if (relation) refreshRelations();
+        if (relation) refreshRelations(relation);
       } catch {
         turn.failures.push(role.name + ' · 浏览器未能保存本次记忆。');
       }
@@ -1061,7 +1064,7 @@ for (const button of document.querySelectorAll('[data-draft]')) {
 initLog();
 const context = {
   state: () => ({room, rooms, conversations, selectedChat, roster, roles, messages, notebooks, busy: Boolean(active || changingChat)}),
-  element, avatar, report, sidebar, newConversation, updateRoom, changeConversation, removeRoom, clearSnapshots, tones,
+  element, avatar, graphic, atBottom, scrollDown, report, sidebar, newConversation, updateRoom, changeConversation, removeRoom, clearSnapshots, tones,
   jump: async (source) => {
     if (selectedChat !== source.chat && !await changeConversation(source.chat)) return;
     const node = $('messages').children[source.index];

@@ -77,21 +77,48 @@ def check(browser, url):
          {"text": "我习惯先画构图。", "replyTo": "松子", "stance": "补充"})
     assert "还没直接聊过" in prompts[-1] and "松子独有的备忘" not in prompts[-1]
     check_label("初识")
+    notices = loc("#messages .bond-notice")
+    labels = loc("#messages .bond-notice .bond-label")
+    expect(notices).to_have_count(0)
     send("@松子 觉得呢", {"text": "先选海边吧。", "replyTo": "山岚", "stance": "认同"})
     assert "我习惯先画构图" in prompts[-1] and "山岚独有的备忘" not in prompts[-1]
-    send("@山岚 还有呢", {"text": "一起去海边吧。", "replyTo": "松子", "stance": "认同"})
+    expect(notices).to_have_count(0)
+    send("@山岚 还有呢", {"text": "一起去海边吧。", "replyTo": "松子", "stance": "认同", "delivery": "voice"})
     assert "我喜欢看海" in prompts[-1] and "我比较慢热" in prompts[-1]
+    expect(labels).to_have_text(["渐有默契"])
+    expect(notices).to_contain_text("初识")
+    expect(loc("#messages > :last-child:has(.voice-message) .bond-notice")).to_have_count(1)
+    expect(loc("#messages > *")).to_have_count(7)
+    expect(loc("#latest")).to_be_hidden()
     check_label("渐有默契")
 
     # A change of mind is not a challenge. Genuine two-way objections can change the trend.
     send("@松子 时间呢", {"text": "我改主意了。", "replyTo": "山岚", "stance": "修正"})
+    expect(notices).to_have_count(1)
     for i in range(5):
         a, b = ("山岚", "松子") if i % 2 == 0 else ("松子", "山岚")
         send("@" + a + " 再想想", {"text": "不同意在正午拍照" + str(i), "replyTo": b, "stance": "质疑"})
     check_label("良性竞争")
+    expect(labels).to_have_text(["渐有默契", "求同存异", "良性竞争"])
+    expect(loc("#messages > :last-child .bond-notice")).to_have_count(0)
+    expect(loc("#messages > *")).to_have_count(19)
+    for width in (320, 375, 510, 1160):
+        p.set_viewport_size({"width": width, "height": 810})
+        assert notices.evaluate_all("""nodes => nodes.every(n => {
+            const box = n.getBoundingClientRect(), row = n.parentNode.getBoundingClientRect();
+            return n.scrollWidth <= n.clientWidth + 1 && Math.abs(box.left + box.right - row.left - row.right) < 2;
+        })""")
+    notices.nth(1).click()
+    expect(loc("#library")).to_be_hidden()
+    expect(loc("#history-pair")).to_have_value("mist/pine")
+    expect(loc(".milestone.highlighted")).to_contain_text("不同意在正午拍照1")
+    click(".milestone.highlighted button")
+    expect(loc("#messages > :focus .bubble")).to_have_text("不同意在正午拍照1")
     p.reload()
+    expect(labels).to_have_text(["渐有默契", "求同存异", "良性竞争"])
     click("#new-chat")
     send("@松子 换个话题", {"text": "好的", "replyTo": "我"})
+    expect(notices).to_have_count(0)
     assert "良性竞争" in prompts[-1] and "不同意在正午拍照4" in prompts[-1] and "我习惯先画构图" in prompts[-1]
     graph()
     click(".bond")
@@ -139,6 +166,9 @@ def check(browser, url):
     p.keyboard.press("Escape")
     expect(loc("#library")).to_be_visible()
     click("#library .close")
+    loc(".conversation-name").filter(has_text="拍照去哪").click()
+    expect(labels).to_have_text(["渐有默契", "求同存异"])
+    loc(".conversation-name").filter(has_text="换个话题").click()
     send("@山岚 以前有不同意见吗", {"text": "有的。", "replyTo": "我"})
     assert "不同意在正午拍照4" not in prompts[-1] and "不同意在正午拍照3" not in prompts[-1]
     assert "我喜欢看海" in prompts[-1] and "求同存异" in prompts[-1]
@@ -237,6 +267,7 @@ def check(browser, url):
     click("#room-form .primary")
     send("@松子 认识阿栗吗", {"text": "第一次见。", "replyTo": "我"})
     assert "互动对象" not in prompts[-1] and "我也喜欢逛展" not in prompts[-1]
+    expect(notices).to_have_count(0)
     graph()
     expect(loc("#network line")).to_have_count(0)
     expect(loc("#bonds")).to_be_hidden()
@@ -244,6 +275,28 @@ def check(browser, url):
     expect(loc("#history-list")).to_contain_text("第一次接话")
     expect(loc(".milestone")).to_have_count(0)
     click("#bond-history .close")
+    click("#library .close")
+
+    # A cross-chat transition belongs to the reply that changed the relationship.
+    send("@山岚 去哪", {"text": "去海边。", "replyTo": "松子", "stance": "认同"})
+    send("@松子 一起吗", {"text": "一起。", "replyTo": "山岚", "stance": "认同"})
+    click("#new-chat")
+    send("@松子 怎么走", {"text": "坐地铁吧。", "replyTo": "我"})
+    send("@山岚 你呢", {"text": "我也坐地铁。", "replyTo": "松子", "stance": "认同"})
+    expect(labels).to_have_text(["渐有默契"])
+    graph()
+    click("#facts .fact:first-child .fact-actions button:first-child")
+    loc("#fact-category").select_option("交流")
+    click("#fact-form .primary")
+    click("#library .close")
+    expect(labels).to_have_text(["逐渐熟悉"])
+    click(".conversation:last-child .conversation-remove")
+    click("#delete-chat-form .danger")
+    expect(notices).to_have_count(0)
+    expect(loc("#messages > :last-child .bubble")).to_have_text("我也坐地铁。")
+    graph()
+    click("#facts .fact .fact-actions button:last-child")
+    click("#library .close")
 
     # Imported, multi-day history can be long and may lack source chat links.
     p.evaluate("""() => {
@@ -255,9 +308,21 @@ def check(browser, url):
             text:'记录 <b>' + i + '</b>', category:i%16<8 ? '认同' : '质疑',
             time:new Date(2025, 0, 1 + Math.floor(i / 48), 10, i % 48).getTime(), revisions:[]});
         }
+        const key = 'weizuo.chat.' + data.selected;
+        const history = JSON.parse(localStorage.getItem(key));
+        const early = room.facts[2];
+        early.source = {chat:data.selected, index:history.length};
+        const author = JSON.parse(localStorage.getItem('weizuo.roles')).find(r => r.id === early.owner);
+        history.push({name:author.name, roleId:author.id, text:early.text, time:early.time});
+        localStorage.setItem(key, JSON.stringify(history));
         localStorage.setItem('weizuo.conversations', JSON.stringify(data));
     }""")
     p.reload()
+    expect(notices).to_have_count(1)
+    notices.click()
+    expect(loc(".milestone.highlighted")).to_contain_text("记录 <b>2</b>")
+    expect(loc(".history-marker")).to_be_in_viewport()
+    click("#bond-history .close")
     graph()
     click("#open-bond-history")
     expect(loc(".milestone")).to_have_count(30)
@@ -298,7 +363,7 @@ def check(browser, url):
           disputeFor(p,t => t.includes('预算') ? 1 : 0).text === '担心预算不够';
     }""")
     assert not errors, errors
-    print("Passed two-way memory, relationship timeline, source links, filters, corrections, newcomers, room isolation, backup and deletion.")
+    print("Passed two-way memory, inline notices, relationship timeline, source links, filters, corrections, newcomers, room isolation, backup and deletion.")
 
 
 if __name__ == "__main__":

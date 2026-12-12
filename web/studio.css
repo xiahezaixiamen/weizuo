@@ -73,6 +73,18 @@
 .bond-label { color: #5651b3; background: var(--wash); padding: 4px 8px; border-radius: 7px; font-size: .76rem; }
 .team .bond-label { color: #176957; background: #ddf6ed; }
 .debate .bond-label { color: #974e1b; background: #ffeddd; }
+.message:has(.bond-update) { flex-wrap: wrap; row-gap: 10px; }
+.bond-update { flex: 0 0 100%; min-width: 0; display: flex; justify-content: center; }
+.bond-notice {
+  max-width: 100%; min-height: 36px; padding: 4px 9px; gap: 7px; font-size: .79rem;
+  color: var(--muted); font-weight: 400; white-space: nowrap; border-radius: 18px;
+}
+.bond-notice:hover:enabled { background: var(--paper); }
+.bond-notice .avatar { width: 22px; height: 22px; }
+.notice-names { display: flex; min-width: 0; gap: 2px; margin-right: 3px; }
+.notice-names span { color: #51546b; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.bond-notice .bond-label { font-weight: 550; }
+.bond-notice > .glyph { width: 14px; height: 14px; transform: rotate(-90deg); }
 .bond-arrow { color: var(--brand); }
 #bond-detail { font-size: .84rem; line-height: 1.65; overflow-wrap: anywhere; margin: 4px 8px 14px; }
 #bond-detail p { margin-top: 6px; }
@@ -97,6 +109,7 @@
 .history-head time, .history-evidence { font-size: .77rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .history-change { font-size: .82rem; color: var(--muted); }
 .history-change .bond-label { font-weight: 550; }
+.history-marker { color: var(--brand); font-size: .75rem; }
 .history-quote { font-size: .87rem; line-height: 1.65; white-space: pre-wrap; margin-top: 2px; }
 .history-quote b { font-size: .8rem; font-weight: 500; margin-right: 9px; color: var(--muted); }
 .history-evidence { flex-wrap: wrap; gap: 0 6px; min-height: 32px; }
@@ -204,6 +217,10 @@
   #side footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width:510px) {
+  .message:has(.bond-update) { row-gap: 7px; }
+  .bond-notice { font-size: .75rem; gap: 5px; padding-inline: 4px; }
+  .bond-notice .avatar { width: 20px; height: 20px; }
+  .history-change { flex-wrap: wrap; gap: 5px; }
   .scope-intro { gap: 10px; }
   #open-bond-history { padding-inline: 8px; gap: 4px; font-size: .8rem; }
   .history-filters { grid-template-columns: minmax(104px, 2fr) minmax(0, 3fr); gap: 7px; margin-top: 12px; }

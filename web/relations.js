@@ -1,6 +1,7 @@
-// One source of truth for the graph, timeline and speakers. Nothing here is stored:
+// One source of truth for the graph, timeline, chat notices and speakers. Nothing here is stored:
 // editing, forgetting or removing a source chat must also change the relationship.
 const windowSize = 8;
+const windowAt = (events, end) => events.slice(Math.max(0, end - windowSize), end);
 const timeOf = f => f.revisions?.[0]?.time ?? f.time;
 const short = (s, max) => s.length > max ? s.slice(0, max - 1) + '…' : s;
 
@@ -46,17 +47,18 @@ function classify(recent) {
 
 // Replay the same rolling window at each interaction, keeping only transitions.
 // Corrections belong at the original interaction time, not the time of the edit.
-export function relationshipHistory(pairs) {
+export function relationshipHistory(pairs, include) {
   const changes = [];
-  for (const {a, b, events} of pairs) {
-    let from = '';
+  for (const {key, a, b, events} of pairs) {
     for (let i = 0; i < events.length; i++) {
-      const recent = events.slice(Math.max(0, i + 1 - windowSize), i + 1);
+      const fact = events[i];
+      if (include && !include(fact)) continue;
+      // A change in this chat may follow an interaction in a different chat.
+      const from = i ? classify(windowAt(events, i)).label : '';
+      const recent = windowAt(events, i + 1);
       const state = classify(recent);
       if (state.label === from) continue;
-      const fact = events[i];
-      changes.push({a, b, from, ...state, count: recent.length, fact, time: timeOf(fact)});
-      from = state.label;
+      changes.push({key, a, b, from, ...state, count: recent.length, fact, time: timeOf(fact)});
     }
   }
   return changes.reverse().sort((a, b) => b.time - a.time);

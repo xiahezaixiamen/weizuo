@@ -1,5 +1,5 @@
 import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-relations';
-import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-history';
+import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-notices';
 import {editSound, soundValues} from './voice.js?v=20261212-meter';
 import {editPortrait, portraitValues} from './portraits.js';
 
@@ -9,6 +9,7 @@ let scope = 'room';
 let selectedPair = '';
 const historyPageSize = 30;
 let historyLimit = historyPageSize;
+let historyTarget;
 const presets = {
   日常客厅: ['natural', '轻松聊天，先接住当下的感受。', ['tang', 'yu', 'he']],
   创业会议室: ['discuss', '围绕用户、成本和执行难点讨论。有人提出方案时，给出可以验证的小实验。', ['xu', 'zhou', 'jiang']],
@@ -252,8 +253,9 @@ function openBondHistory() {
   $('bond-history').showModal();
 }
 
-function resetHistory(member, pair) {
+function resetHistory(member, pair, target) {
   historyLimit = historyPageSize;
+  historyTarget = target;
   drawHistory(member, pair);
   $('history-scroll').scrollTop = 0;
 }
@@ -277,6 +279,10 @@ function drawHistory(member = $('history-member').value, pair = $('history-pair'
   if (current) combo.value = current.key;
   const visible = current ? [current] : choices;
   const changes = relationshipHistory(visible);
+  if (historyTarget) {
+    const position = changes.findIndex(c => c.fact.id === historyTarget) + 1;
+    historyLimit = Math.max(historyLimit, Math.ceil(position / historyPageSize) * historyPageSize);
+  }
   $('history-summary').textContent = room.name + ' · ' + visible.length + ' 组成员 · ' + changes.length + ' 条记录';
   const list = $('history-list');
   list.replaceChildren();
@@ -297,6 +303,10 @@ function drawHistory(member = $('history-member').value, pair = $('history-pair'
     head.append(el('strong', '', names(change)), time);
     const transition = el('div', 'history-change');
     transition.append(from || '初次接话', el('span', '', '→'), el('span', 'bond-label', label));
+    if (historyTarget && f.id === historyTarget) {
+      row.classList.add('highlighted');
+      transition.append(el('span', 'history-marker', '本次变化'));
+    }
     const quote = el('p', 'history-quote');
     quote.append(el('b', '', people.get(f.owner).name + ' · ' + f.category + (f.revisions?.length ? '（已更正）' : '')), f.text);
     const foot = el('div', 'history-evidence');
@@ -307,7 +317,7 @@ function drawHistory(member = $('history-member').value, pair = $('history-pair'
     if (original && (!original.roleId || original.roleId === f.owner)) {
       const jump = button('查看原话', async () => {
         $('bond-history').close();
-        $('library').close();
+        if ($('library').open) $('library').close();
         await ctx.jump(source);
       });
       jump.title = conversations.find(c => c.id === source.chat)?.title ?? '';
@@ -319,7 +329,50 @@ function drawHistory(member = $('history-member').value, pair = $('history-pair'
   $('history-more').hidden = changes.length <= historyLimit;
 }
 
-export function refreshRelations() {
+function bondNotice({key, fact, from, label, kind}, a, b) {
+  const row = el('div', 'bond-update');
+  const notice = button('', () => {
+    resetHistory('', key, fact.id);
+    $('bond-history').showModal();
+    $('history-list').querySelector('.highlighted')?.scrollIntoView({block: 'center'});
+  }, 'bond-notice ' + kind);
+  notice.setAttribute('aria-haspopup', 'dialog');
+  notice.title = '查看' + a.name + '和' + b.name + '的关系历程';
+  notice.setAttribute('aria-label', a.name + '和' + b.name + '从「' + from + '」变为「' + label + '」，查看关系历程');
+  const names = el('span', 'notice-names');
+  names.append(el('span', '', a.name), '和', el('span', '', b.name));
+  notice.append(portraitsOf(a, b), names, el('span', '', from), '→', el('span', 'bond-label', label), ctx.graphic('chevron'));
+  row.append(notice);
+  return row;
+}
+
+// Keep notices inside the source article. Message indexes, unread counts and
+// the model's conversation stay unchanged. Live replies only need one check.
+export function renderBondNotices(added) {
+  const {room, roster, selectedChat, messages} = ctx.state();
+  if (!messages.length) return;
+  const root = $('messages');
+  const follow = ctx.atBottom();
+  if (!added) root.querySelectorAll('.bond-update').forEach(node => node.remove());
+  const people = new Map(roster.map(r => [r.id, r]));
+  const members = added ? [added.owner, added.other] : [...people.keys()];
+  const pairs = relationships({...room, members});
+  const changes = relationshipHistory(pairs, f => f.source?.chat === selectedChat && (!added || f === added));
+  for (const change of changes) {
+    const {from, a, b, fact} = change;
+    if (!from || !people.has(a) || !people.has(b)) continue;
+    const index = fact.source.index;
+    const message = messages[index];
+    if (!message || message.name === '我' || (message.roleId && message.roleId !== fact.owner)) continue;
+    const item = root.children[index];
+    if (!item || item.querySelector('.bond-update')) continue;
+    item.append(bondNotice(change, people.get(a), people.get(b)));
+  }
+  if (follow) ctx.scrollDown();
+}
+
+export function refreshRelations(added) {
+  renderBondNotices(added);
   if ($('library').open && scope === 'relation') renderFacts();
   if ($('bond-history').open) drawHistory();
 }
