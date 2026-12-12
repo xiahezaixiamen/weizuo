@@ -1,3 +1,5 @@
+import {socialMemory} from './relations.js';
+
 export const uid = () => crypto.randomUUID();
 export const historyKey = id => id === 'legacy' ? 'weizuo.chat' : 'weizuo.chat.' + id;
 export const notebookKey = id => 'weizuo.notebooks.' + id;
@@ -34,7 +36,7 @@ export function fact(scope, text, owner, source, other, category) {
 }
 
 export function relationOf(room, speaker, target, message, stance, source) {
-  if (!target || !speaker || speaker.id === target.id || !room.members.includes(target.id)) return;
+  if (!target || !speaker || speaker.id === target.id || !room.members.includes(speaker.id) || !room.members.includes(target.id)) return;
   const category = stances.includes(stance) ? stance : '交流';
   return fact('relation', message.text.slice(0, 140), speaker.id, source, target.id, category);
 }
@@ -43,26 +45,41 @@ function keywords(text) {
   return new Set([...text.toLowerCase().matchAll(/[a-z0-9]+|(?=(\p{Script=Han}{2}))/gu)].map(m => m[1] || m[0]));
 }
 
-export function recall(room, role, members, topic, chatId) {
-  const words = keywords(topic);
-  const ranked = room.facts.filter(f => f.scope === 'room'
-    || (f.scope === 'user' ? f.audience.includes(role.id) : f.owner === role.id))
-    .filter(f => f.scope !== 'relation' || room.members.includes(f.other))
-    .map(f => {
-      const score = [...keywords(f.text)].filter(w => words.has(w)).length;
-      return {f, score: score + (f.source?.chat === chatId ? 1 : 0)};
-    }).sort((a, b) => b.score - a.score || b.f.time - a.f.time);
-  const result = [];
-  for (const {f} of ranked) {
-    if (result.length === 6) break;
-    if (f.scope === 'relation') {
-      if (result.filter(row => row.互动对象).length >= 2) continue;
-      result.push({互动对象: members.find(r => r.id === f.other)?.name, 互动: f.category, 你当时的发言: f.text});
-    } else {
-      result.push({范围: {room: '房间共识', user: '用户授权', role: '个人摘记'}[f.scope], 内容: f.text});
+export function roomHistory(room, chats, liveId, liveMessages) {
+  const allowed = new Set(chats.filter(c => c.roomId === room.id).map(c => c.id));
+  const histories = new Map();
+  return id => {
+    if (!allowed.has(id)) return [];
+    if (!histories.has(id)) {
+      let messages;
+      try {
+        messages = id === liveId ? liveMessages : read(historyKey(id), []);
+      } catch {
+        // An unreadable older chat must not interrupt a new conversation.
+        messages = [];
+      }
+      // Keep source indexes intact without modifying the open conversation.
+      if (room.omitted[id]?.length) {
+        messages = messages.slice();
+        for (const i of room.omitted[id]) messages[i] = null;
+      }
+      histories.set(id, messages);
     }
-  }
-  return result;
+    return histories.get(id);
+  };
+}
+
+export function recall(room, role, members, topic, chatId, targetId, history) {
+  const words = keywords(topic);
+  const score = text => [...keywords(text)].filter(w => words.has(w)).length;
+  const ranked = room.facts.filter(f => f.scope === 'room'
+    || (f.scope === 'user' ? f.audience.includes(role.id) : f.scope === 'role' && f.owner === role.id))
+    .map(f => ({f, score: score(f.text) + (f.source?.chat === chatId ? 1 : 0)}))
+    .sort((a, b) => b.score - a.score || b.f.time - a.f.time);
+  const peers = socialMemory(room, role, members, topic, targetId, score, history);
+  return ranked.slice(0, 6 - peers.length).map(({f}) => ({
+    范围: {room: '房间共识', user: '用户授权', role: '个人摘记'}[f.scope], 内容: f.text
+  })).concat(peers);
 }
 
 // An omission applies to historical message positions only. A new user statement

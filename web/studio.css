@@ -44,11 +44,36 @@
 .fact .detail { padding: 8px 0; }
 .blank { padding: 28px 4px; text-align: center; }
 #network { position: relative; margin: 15px auto; width: min(100%, 420px); aspect-ratio: 3 / 2; background: var(--paper); border-radius: 16px; }
-#network svg:not(.avatar svg) { width: 100%; height: 100%; }
+#network.small-group { aspect-ratio: auto; height: 100px; }
+#network.crowded { aspect-ratio: 6 / 5; min-height: 330px; }
+#network > svg { display: block; width: 100%; height: 100%; }
+#network line { stroke: #938bdc; }
+#network line.team { stroke: #39a78e; }
+#network line.debate { stroke: #da884c; }
 #network button { display: grid; gap: 1px; justify-items: center; overflow: hidden; padding: 2px; background: white; border: 0; font-size: .72rem; width: 56px; position: absolute; transform: translate(-50%, -50%); }
 #network button span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #network button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--brand); }
 #network .avatar { width: 29px; height: 29px; }
+.bond-heading, .bond, .bond-portraits { display: flex; align-items: center; }
+.bond-heading { justify-content: space-between; gap: 6px; margin: 16px 0 6px; flex-wrap: wrap; }
+.bond-heading h3 { font-size: .93rem; margin: 0; }
+.bond-heading small, .bond small, .bond-arrow { font-size: .76rem; }
+#bond-list { max-height: 208px; overflow: auto; scrollbar-width: thin; padding: 3px; margin: 0 -3px; }
+#bonds .bond { width: 100%; padding: 9px 8px; border-color: transparent; gap: 10px; }
+#bonds .bond:hover, #bonds .bond[aria-pressed=true] { background: var(--paper); }
+.bond-portraits .avatar { width: 28px; height: 28px; box-shadow: 0 0 0 2px white; }
+.bond-portraits .avatar + .avatar { margin-left: -6px; }
+.bond strong { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font-size: .87rem; font-weight: 550; text-align: left; }
+.bond strong span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bond[aria-pressed=true] strong span { white-space: normal; overflow-wrap: anywhere; }
+.bond-label { color: #5651b3; background: var(--wash); padding: 4px 8px; border-radius: 7px; font-size: .76rem; }
+.team .bond-label { color: #176957; background: #ddf6ed; }
+.debate .bond-label { color: #974e1b; background: #ffeddd; }
+.bond-arrow { color: var(--brand); }
+#bond-detail { font-size: .84rem; line-height: 1.65; overflow-wrap: anywhere; margin: 4px 8px 14px; }
+#bond-detail p { margin-top: 6px; }
+#bond-detail b { font-weight: 600; margin-right: 9px; }
+.bond-counts { font-size: .79rem; color: var(--muted); }
 #backup .detail { margin: 12px 0; }
 .archive-tools { display: grid; grid-template-columns: 1fr 1.3fr 1fr; }
 .archive-tools button { padding-inline: 4px; }
@@ -146,6 +171,12 @@
   #side footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width:510px) {
+  #bonds .bond { gap: 7px; padding-inline: 3px; }
+  .bond-heading small, .bond small, .bond-label { font-size: .71rem; }
+  .bond strong { font-size: .81rem; }
+  .bond-label { padding: 4px 5px; }
+  .bond-portraits .avatar { width: 24px; height: 24px; }
+  #bond-detail { margin-inline: 3px; }
   .people { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .segments button { font-size: .76rem; }
   .archive-tools { gap: 5px; }
@@ -165,8 +196,10 @@
   .portrait-actions button:not(.icon) { min-height: 36px; }
   .portrait-actions button { padding: 6px 9px; font-size: .81rem; gap: 5px; }
   #network button { width: 43px; font-size: .68rem; }
+  #network.crowded .avatar { width: 25px; height: 25px; }
 }
 @media (max-width:365px) {
+  .bond-portraits { display: none; }
   #at span, #dictate .glyph { display: none; }
   #voice-bar button { font-size: .72rem; padding-inline: 4px; }
   .top-actions { gap: 1px; }

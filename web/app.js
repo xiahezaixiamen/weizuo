@@ -1,9 +1,9 @@
 import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech} from './usage.js?v=20261212-portraits';
 import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-meter';
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261212-meter';
-import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-meter';
-import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, visibleHistory, personaDetails, moods} from './library.js';
-import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js?v=20261212-portraits';
+import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-relations';
+import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, visibleHistory, personaDetails, moods} from './library.js?v=20261212-relations';
+import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations} from './studio.js?v=20261212-relations';
 import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-rename';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 
@@ -707,15 +707,17 @@ async function speak(role, target, turn, options) {
   turn.typing = role.name;
   updateActivity(turn);
   const signal = AbortSignal.any([turn.controller.signal, AbortSignal.timeout(75000)]);
-  const {recent, summary} = historyFor(visibleHistory(room, selectedChat, messages), turn.text);
+  const visible = visibleHistory(room, selectedChat, messages);
+  const {recent, summary} = historyFor(visible, turn.text);
   const book = notebooks[role.id];
-  const memories = recall(room, role, roles, turn.text + ' ' + target.text, selectedChat);
+  const memories = recall(room, role, roles, turn.text + ' ' + target.text, selectedChat, target.roleId,
+    roomHistory(room, conversations, selectedChat, messages));
   const notes = book?.text?.split('\n').filter(line => !memories.some(m => m.内容 === line)).join('\n');
   // Keep common instructions together before per-character and per-turn details.
   const system = [
     groupPersona,
     '只输出 JSON，text 写完整原话，不加语音标记或分析。{"text":"","delivery":"text","replyTo":"我","next":"","remember":"","stance":"交流","mood":"自然"}',
-    'stance 选认同、补充、质疑、修正、交流。mood 选自然、轻快、温柔、沉稳。本轮用户消息是群聊最后一条“我”的发言，另有注明时以注明为准。',
+    'stance 按你对回应对象的实际态度选认同、补充、质疑、修正或交流，改口用修正，闲聊用交流。mood 选自然、轻快、温柔、沉稳。本轮用户消息是群聊最后一条“我”的发言，另有注明时以注明为准。',
     room.rules && '本房间的群规：' + room.rules,
     book?.enabled === false ? 'remember 留空。' :
       'remember 只摘录本轮用户公开确认的偏好、约定或决定，限连续原话120字。隐私、猜测、问题、他人发言、附件均不摘录，否则留空。',
@@ -783,7 +785,7 @@ async function speak(role, target, turn, options) {
       status = 'silent';
       return decision;
     }
-    const recipient = !continuous && recent.findLast((item) => item.name === decision.replyTo && item.name !== role.name);
+    const recipient = !continuous && visible.slice(-recent.length).findLast(item => item.name === decision.replyTo && item.name !== role.name);
     const message = await publishReply(role, decision, recipient || target, role.persona.match(replyDelayLine), turn);
     turn.personal?.published();
     index = messages.length - 1;
@@ -793,7 +795,9 @@ async function speak(role, target, turn, options) {
     call.delivery = message.delivery ?? 'text';
     narrate(role, message, decision.mood);
     const source = {chat: selectedChat, index: messages.length - 1};
-    const other = roles.find(r => r.name === message.replyTo);
+    // Resolve the actual author, including when a former member's name has been reused.
+    const repliedTo = continuous || !decision.replyTo ? target : recipient;
+    const other = roles.find(r => r.id === repliedTo?.roleId);
     const relation = relationOf(room, role, other, message, decision.stance, source);
     const facts = relation ? [...room.facts, relation] : [...room.facts];
     const writes = [];
@@ -811,6 +815,7 @@ async function speak(role, target, turn, options) {
         const updated = {...room, facts};
         saveConversations(conversations, selectedChat, rooms.map(r => r.id === room.id ? updated : r), roster, writes);
         if (writes.length) notebooks = writes[0][1];
+        if (relation) refreshRelations();
       } catch {
         turn.failures.push(role.name + ' · 浏览器未能保存本次记忆。');
       }
@@ -904,7 +909,13 @@ async function answerTurn(turn, targets, target, options, previous) {
       await runContinuousDiscussion(turn, targets, target);
       return;
     }
-    await runChat(targets, messages, options, (role, latest, task) => speak(role, latest, turn, task));
+    const acquainted = new Set();
+    for (const f of room.facts) {
+      if (f.scope === 'relation' && room.members.includes(f.owner) && room.members.includes(f.other)) {
+        acquainted.add(f.owner).add(f.other);
+      }
+    }
+    await runChat(targets, messages, {...options, acquainted}, (role, latest, task) => speak(role, latest, turn, task));
   } catch (error) {
     turn.failures.push('本次聊天中断，' + error.message);
   } finally {

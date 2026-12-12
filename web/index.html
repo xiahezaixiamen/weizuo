@@ -9,7 +9,7 @@
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./style.css?v=20261212-rename">
-<link rel="stylesheet" href="./studio.css?v=20261212-portraits">
+<link rel="stylesheet" href="./studio.css?v=20261212-relations">
 <link rel="stylesheet" href="./usage.css?v=20261212-portraits">
 </head>
 <body>
@@ -100,6 +100,11 @@
   <div class="segments" id="scopes"><button data-scope="room">房间共识</button><button data-scope="user">关于我</button><button data-scope="role">角色摘记</button><button data-scope="relation">关系网</button></div>
   <p class="detail" id="scope-note"></p>
   <div id="network" hidden></div>
+  <section id="bonds" aria-label="成员相处近况" hidden>
+    <div class="bond-heading"><h3>相处近况</h3><small>根据最近 8 次互动推测</small></div>
+    <div id="bond-list"></div>
+    <div id="bond-detail" hidden></div>
+  </section>
   <div class="memory-tools"><input id="search-facts" type="search" placeholder="搜索记忆" aria-label="搜索记忆"><select id="filter-member" aria-label="筛选成员"></select><button id="new-fact" class="primary">添加记忆</button></div>
   <div id="facts"></div><p class="form-error" id="library-error" role="alert"></p>
 </dialog>
@@ -295,5 +300,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-rename"></script>
+<script type="module" src="./app.js?v=20261212-relations"></script>
 </body></html>

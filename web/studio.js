@@ -1,10 +1,12 @@
-import {fact, modes, newRoom, read, historyKey, revise, stances, traits} from './library.js';
+import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-relations';
+import {relationships, impression, disputeFor} from './relations.js';
 import {editSound, soundValues} from './voice.js?v=20261212-meter';
 import {editPortrait, portraitValues} from './portraits.js';
 
 const $ = id => document.getElementById(id);
 let ctx, el, editingRoom, editingFact;
 let scope = 'room';
+let selectedPair = '';
 const presets = {
   日常客厅: ['natural', '轻松聊天，先接住当下的感受。', ['tang', 'yu', 'he']],
   创业会议室: ['discuss', '围绕用户、成本和执行难点讨论。有人提出方案时，给出可以验证的小实验。', ['xu', 'zhou', 'jiang']],
@@ -15,7 +17,7 @@ const hints = {
   room: '所有房间成员都可读取。把定下来的事留在这里，换个会话也能接着聊。',
   user: '每条信息只发给你勾选的角色。在公开群聊中，成员仍可能引用它。',
   role: '每位角色只能看到自己的摘记。自动摘录取自你说过的原话。',
-  relation: '线条表示实际接话，越粗表示互动越多。选择头像查看记录。互动标签由模型给出，可以更正。'
+  relation: '线越粗，接话越多。点头像筛选成员，点下方的两人组合查看彼此印象和分歧。'
 };
 function button(text, click, cls = '') {
   const item = el('button', cls, text);
@@ -116,6 +118,7 @@ async function saveRoom(event) {
 
 function setScope(value) {
   scope = value;
+  selectedPair = '';
   const {roles, room} = ctx.state();
   $('library-title').textContent = room.name + ' · 记忆宫殿';
   $('scope-note').textContent = hints[scope];
@@ -128,7 +131,7 @@ function setScope(value) {
   renderFacts();
 }
 
-function drawGraph(roles, events) {
+function drawGraph(roles, pairs) {
   const root = $('network');
   root.hidden = scope !== 'relation';
   root.replaceChildren();
@@ -136,33 +139,38 @@ function drawGraph(roles, events) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 360 240');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  root.classList.toggle('small-group', roles.length <= 2);
+  const crowded = roles.length >= 8;
+  root.classList.toggle('crowded', crowded);
   svg.setAttribute('aria-hidden', 'true');
   root.append(svg);
   const positions = new Map();
   roles.forEach((role, i) => {
     const a = i * 2 * Math.PI / roles.length - Math.PI / 2;
-    positions.set(role.id, [180 + 139 * Math.cos(a), 120 + 90 * Math.sin(a)]);
+    const point = roles.length <= 2 ? [roles.length === 1 ? 180 : 75 + 210 * i, 120]
+      : [180 + 139 * Math.cos(a), 120 + (crowded ? 96 : 86) * Math.sin(a)];
+    positions.set(role.id, point);
   });
-  const pairs = new Map();
-  for (const f of events) {
-    if (!positions.has(f.owner) || !positions.has(f.other)) continue;
-    const key = [f.owner, f.other].sort().join('/');
-    const pair = pairs.get(key) ?? {a: f.owner, b: f.other, count: 0};
-    pair.count++;
-    pairs.set(key, pair);
-  }
   const filter = $('filter-member');
-  for (const {a, b, count} of pairs.values()) {
+  const dense = !selectedPair && !filter.value && pairs.length > 12;
+  $('scope-note').textContent = dense ? '连线显示最近互动的 12 组。点头像查看这位成员的全部往来，或从下方选择两人。' : hints.relation;
+  for (const {a, b, key, kind, events} of dense ? pairs.slice(0, 12) : pairs) {
+    if (!positions.has(a) || !positions.has(b)) continue;
     const edge = document.createElementNS(ns, 'line');
     const [x1, y1] = positions.get(a);
     const [x2, y2] = positions.get(b);
-    for (const [attr, value] of Object.entries({x1, y1, x2, y2, 'stroke-width': Math.min(7, 1 + Math.sqrt(count))})) edge.setAttribute(attr, value);
-    edge.setAttribute('stroke', !filter.value || filter.value === a || filter.value === b ? '#9691eb' : '#e0dfed');
+    const show = selectedPair ? key === selectedPair : !filter.value || filter.value === a || filter.value === b;
+    if (!show) continue;
+    for (const [attr, value] of Object.entries({x1, y1, x2, y2, 'stroke-width': Math.min(7, 1 + Math.sqrt(events.length))})) edge.setAttribute(attr, value);
+    edge.setAttribute('vector-effect', 'non-scaling-stroke');
+    edge.setAttribute('class', kind);
     svg.append(edge);
   }
   for (const r of roles) {
     const [x, y] = positions.get(r.id);
     const node = button('', () => {
+      selectedPair = '';
       filter.value = filter.value === r.id ? '' : r.id;
       renderFacts();
     });
@@ -175,6 +183,66 @@ function drawGraph(roles, events) {
   }
 }
 
+function drawBonds(room, roles, pairs, selected, conversations) {
+  const root = $('bonds');
+  const list = $('bond-list');
+  const detail = $('bond-detail');
+  list.replaceChildren();
+  detail.replaceChildren();
+  root.hidden = scope !== 'relation' || !pairs.length;
+  if (root.hidden) return;
+  const choices = pairs.filter(p => !selected || p.a === selected || p.b === selected);
+  const current = choices.find(p => p.key === selectedPair);
+  const member = id => roles.find(r => r.id === id);
+  detail.hidden = !current;
+  if (!choices.length) {
+    list.append(el('p', 'detail', '还没有和在场成员直接接过话。'));
+    return;
+  }
+  for (const pair of current ? [current] : choices) {
+    const a = member(pair.a), b = member(pair.b);
+    const row = button('', () => {
+      selectedPair = current ? '' : pair.key;
+      $('search-facts').value = '';
+      renderFacts();
+      const buttons = [...list.querySelectorAll('button')];
+      buttons.find(b => b.value === pair.key)?.focus({preventScroll: true});
+    }, 'bond ' + pair.kind);
+    row.value = pair.key;
+    row.setAttribute('aria-pressed', String(!!current));
+    const names = a.name + ' · ' + b.name;
+    row.title = current ? '查看其他组合' : '查看' + names + '的相处记录';
+    const portraits = el('span', 'bond-portraits');
+    portraits.append(ctx.avatar(a), ctx.avatar(b));
+    const label = el('strong');
+    label.append(el('span', '', a.name), ' · ', el('span', '', b.name));
+    row.append(portraits, label, el('span', 'bond-label', pair.label),
+      el('small', '', pair.events.length + ' 次'), el('span', 'bond-arrow', current ? '收起' : '详情'));
+    list.append(row);
+  }
+  if (!current) return;
+  const {recent, support, opposed} = current;
+  const history = roomHistory(room, conversations);
+  detail.append(el('p', 'bond-counts', '最近 ' + recent.length + ' 次 · 认同或补充 ' + support + ' 次 · 质疑 ' + opposed + ' 次'));
+  const add = (label, text) => {
+    const line = el('p');
+    line.append(el('b', '', label), document.createTextNode(text));
+    detail.append(line);
+  };
+  for (const id of [current.a, current.b]) {
+    const {接话, 自述, 偏好, 习惯} = impression(current, id, history);
+    const quotes = [自述, 偏好, 习惯].filter(Boolean).map(s => '「' + s + '」');
+    if (接话 || quotes.length) add(member(id).name, [接话, ...quotes].filter(Boolean).join(' '));
+  }
+  const dispute = disputeFor(current);
+  if (dispute) add('上次分歧', member(dispute.owner).name + '说「' + dispute.text + '」');
+  if (detail.children.length === 1) detail.append(el('p', '', '更多交流后，这里会显示双方的接话习惯和主动提过的偏好。'));
+}
+
+export function refreshRelations() {
+  if ($('library').open && scope === 'relation') renderFacts();
+}
+
 function renderFacts() {
   const {room, roster, roles, conversations} = ctx.state();
   const selected = $('filter-member').value;
@@ -182,8 +250,12 @@ function renderFacts() {
   const query = $('search-facts').value.trim().toLowerCase();
   const all = room.facts.filter(f => f.scope === scope);
   const histories = new Map();
-  drawGraph(roles, all);
-  const rows = all.filter(f => (!selected || [f.owner, f.other, ...f.audience ?? []].includes(selected))
+  const pairs = scope === 'relation' ? relationships(room) : [];
+  const pair = pairs.find(p => p.key === selectedPair);
+  if (!pair) selectedPair = '';
+  drawGraph(roles, pairs);
+  drawBonds(room, roles, pairs, selected, conversations);
+  const rows = (pair ? pair.events : all).filter(f => (!selected || [f.owner, f.other, ...f.audience ?? []].includes(selected))
     && (f.text + (f.category ?? '')).toLowerCase().includes(query)).reverse().map(f => {
     const row = el('article', 'fact');
     const title = f.scope === 'relation' ? name(f.owner) + ' → ' + name(f.other) + ' · ' + f.category :
@@ -333,5 +405,6 @@ export function initStudio(context) {
   };
   for (const option of $('scopes').children) option.onclick = () => setScope(option.dataset.scope);
   $('new-fact').onclick = () => editFact();
-  $('filter-member').onchange = $('search-facts').oninput = renderFacts;
+  $('filter-member').onchange = () => { selectedPair = ''; renderFacts(); };
+  $('search-facts').oninput = renderFacts;
 }

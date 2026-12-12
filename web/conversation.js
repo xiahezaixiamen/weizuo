@@ -80,15 +80,17 @@ function addressedByName(roles, text) {
     || (text.startsWith(name) && /^[，,、：:\s你呢]/u.test(text.slice(name.length))));
 }
 
-function leastRecent(roles, messages) {
+function leastRecent(roles, messages, acquainted) {
   const recent = messages.slice(-RECENT).map((message) => message.name);
   const score = role => recent.lastIndexOf(role.name) - ((role.traits?.initiative ?? 50) - 50) / 20;
-  return [...roles].sort((a, b) => score(a) - score(b))[0];
+  // Give an unconnected member a chance when the floor is open. No extra calls.
+  const newVoices = acquainted?.size ? roles.filter(r => !acquainted.has(r.id) && !recent.includes(r.name)) : [];
+  return (newVoices.length ? newVoices : [...roles]).sort((a, b) => score(a) - score(b))[0];
 }
 
 // One call at a time. A speaker can invite a peer, including someone who already
 // spoke. Only the local scheduler can grant a turn, and silence never creates a post.
-export async function runChat(roles, messages, {directed, discuss, single}, speak) {
+export async function runChat(roles, messages, {directed, discuss, single, acquainted}, speak) {
   const required = directed ? [...roles] : [];
   const counts = new Map();
   const passed = new Set();
@@ -103,7 +105,7 @@ export async function runChat(roles, messages, {directed, discuss, single}, spea
   while (sent < limit && quiet < (discuss ? 2 : 1)) {
     const candidates = roles.filter((role) => role !== last && eligible(role));
     const addressed = required.shift();
-    const role = addressed ?? (candidates.includes(next) ? next : leastRecent(candidates, messages));
+    const role = addressed ?? (candidates.includes(next) ? next : leastRecent(candidates, messages, sent === 1 ? acquainted : null));
     if (!role) break;
     const peers = roles.filter((item) => item !== role && eligible(item));
     const result = await speak(role, messages.at(-1), {
