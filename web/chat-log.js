@@ -2,7 +2,7 @@ const THINKING_KEY = 'weizuo.thinking';
 const MAX_ROUNDS = 60;
 // Keep enough room for the chat history and other settings in browser storage.
 const MAX_LOG_CHARS = 700_000;
-const labels = {pending: '等待回复', done: '已回复', failed: '失败', cancelled: '已停止', interrupted: '已中断'};
+const labels = {pending: '等待回复', done: '已回复', silent: '未接话', failed: '失败', cancelled: '已停止', interrupted: '已中断'};
 const date = new Intl.DateTimeFormat('zh-CN', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
 const dialog = document.getElementById('log-dialog');

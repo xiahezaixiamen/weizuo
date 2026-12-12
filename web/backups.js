@@ -1,0 +1,327 @@
+import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js';
+
+const $ = id => document.getElementById(id);
+const version = 1;
+let ctx, timer, pending, dbPromise;
+const status = text => $('backup-status').textContent = text;
+const pack = (kind, contents) => ({app: 'weizuo', version, kind, time: Date.now(), ...contents});
+
+function publicRole(role) {
+  const {id, name, title, tone, persona, nickname, voice, mood} = role;
+  const sliders = role.traits && Object.fromEntries(Object.keys(traits).map(k => [k, role.traits[k]]));
+  return {id, name, title, tone, persona, nickname, traits: sliders, voice, mood};
+}
+
+// Build exports from an explicit allowlist. Never walk the origin's storage.
+function capture(single) {
+  const {rooms, room, roster, conversations} = ctx.state();
+  const spaces = single ? [room] : rooms;
+  // Former members can still own room history or memories. Retain these references
+  // without including roles that have only participated in other rooms.
+  const referenced = new Set();
+  const archived = spaces.map(r => {
+    for (const id of [...r.members, ...Object.keys(r.privateNotes)]) referenced.add(id);
+    for (const f of r.facts) {
+      for (const id of [f.owner, f.other, ...f.audience ?? []]) referenced.add(id);
+    }
+    const chats = conversations.filter(c => c.roomId === r.id).map(c => {
+      const messages = read(historyKey(c.id), []);
+      const books = read(notebookKey(c.id), {});
+      for (const message of messages) referenced.add(message.roleId);
+      for (const id of Object.keys(books)) referenced.add(id);
+      return {id: c.id, title: c.title, messages, books};
+    });
+    return {...r, chats};
+  });
+  const people = single ? roster.filter(r => referenced.has(r.id)) : roster;
+  const ids = new Set(people.map(r => r.id));
+  const included = id => !id || ids.has(id);
+  return pack(single ? 'room' : 'all', {
+    roles: people.map(publicRole),
+    rooms: archived.map(r => ({
+      ...r, privateNotes: Object.fromEntries(Object.entries(r.privateNotes).filter(([id]) => ids.has(id))),
+      facts: r.facts.filter(f => included(f.owner) && included(f.other))
+        .map(f => f.audience ? {...f, audience: f.audience.filter(id => ids.has(id))} : f)
+        .filter(f => f.audience?.length !== 0),
+      chats: r.chats.map(c => ({
+        ...c, books: Object.fromEntries(Object.entries(c.books).filter(([id]) => ids.has(id)))
+      }))
+    }))
+  });
+}
+
+function download(data, name) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+  a.href = url;
+  a.download = '围坐-' + name.replace(/[\\/:*?"<>|]/g, '-') + '-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportCard(role) {
+  download(pack('card', {roles: [publicRole(role)]}), role.name);
+}
+
+function ensure(test) {
+  if (!test) throw new Error('文件内容不完整或版本不兼容，未修改现有数据。');
+}
+const string = (s, size) => typeof s === 'string' && s.length <= size;
+const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && !Object.hasOwn(Object.prototype, id);
+const plain = v => v && typeof v === 'object' && !Array.isArray(v);
+const unique = arr => new Set(arr).size === arr.length;
+const time = value => Number.isFinite(value) && value >= 0;
+function checkRole(role) {
+  ensure(validId(role.id) && string(role.name, 12) && role.name && !/[\s@＠]/u.test(role.name)
+    && !['我', '全体'].includes(role.name) && string(role.title, 24) && role.title
+    && ctx.tones.includes(role.tone) && string(role.persona, 24000) && role.persona);
+  ensure(string(role.nickname ?? '', 32) && string(role.voice ?? '', 500)
+    && (!role.mood || moods.includes(role.mood) || role.mood === '自动'));
+  if (role.traits) ensure(Object.keys(traits).every(k => Number.isInteger(role.traits[k]) && role.traits[k] >= 0 && role.traits[k] <= 100));
+}
+
+function validate(data) {
+  ensure(data?.app === 'weizuo' && data.version === version && time(data.time) && Array.isArray(data.roles) && data.roles.length);
+  data.roles.forEach(checkRole);
+  const ids = new Map(data.roles.map(r => [r.id, r.name]));
+  ensure(ids.size === data.roles.length);
+  if (data.kind === 'card') return ensure(ids.size === 1);
+  ensure(['room', 'all'].includes(data.kind) && Array.isArray(data.rooms) && data.rooms.length);
+  for (const room of data.rooms) {
+    ensure(validId(room.id) && string(room.name, 30) && room.name && string(room.rules, 1200) && Object.hasOwn(modes, room.mode));
+    ensure(Array.isArray(room.members) && room.members.length > 0 && room.members.length <= 12
+      && room.members.every(id => ids.has(id)) && unique(room.members.map(id => ids.get(id))));
+    ensure(Array.isArray(room.chats) && room.chats.length && unique(room.chats.map(c => c.id)));
+    ensure(plain(room.privateNotes) && plain(room.omitted) && Array.isArray(room.facts));
+    for (const [id, text] of Object.entries(room.privateNotes)) ensure(ids.has(id) && string(text, 4000));
+    for (const chat of room.chats) {
+      ensure(validId(chat.id) && string(chat.title, 120) && Array.isArray(chat.messages) && plain(chat.books));
+      for (const m of chat.messages) {
+        ensure(time(m.time) && string(m.name, 24) && string(m.text, 100000) && string(m.replyTo ?? '', 24));
+        // Messages predating room support only have a display name.
+        ensure(m.roleId == null || ids.has(m.roleId));
+      }
+      for (const [id, b] of Object.entries(chat.books)) ensure(ids.has(id) && string(b.text, 1200) && typeof b.enabled === 'boolean');
+      const omitted = room.omitted[chat.id] ?? [];
+      ensure(Array.isArray(omitted) && omitted.every(i => Number.isInteger(i) && chat.messages[i]));
+    }
+    for (const f of room.facts) {
+      ensure(['user', 'room', 'role', 'relation'].includes(f.scope) && time(f.time) && string(f.text, 480) && Array.isArray(f.revisions));
+      ensure(f.revisions.every(r => string(r.text, 480) && time(r.time)));
+      if (f.scope === 'user') ensure(Array.isArray(f.audience) && f.audience.length && f.audience.every(id => ids.has(id)));
+      if (['role', 'relation'].includes(f.scope)) ensure(ids.has(f.owner));
+      if (f.scope === 'relation') ensure(ids.has(f.other) && stances.includes(f.category));
+      if (f.source) ensure(Number.isInteger(f.source.index) && room.chats.find(c => c.id === f.source.chat)?.messages[f.source.index]);
+    }
+  }
+}
+
+function uniqueName(name, taken, max) {
+  let candidate = name;
+  for (let n = 2; taken.includes(candidate); n++) {
+    const suffix = String(n);
+    candidate = name.slice(0, max - suffix.length) + suffix;
+  }
+  return candidate;
+}
+
+async function restore(data) {
+  validate(data);
+  const {room, rooms, conversations, roster, busy} = ctx.state();
+  if (busy) throw new Error('请先停止当前回复。');
+  const people = [...roster];
+  if (data.kind === 'card') {
+    if (room.members.length >= 12) throw new Error('房间已满，请先调整成员。');
+    const role = {...publicRole(data.roles[0]), id: uid()};
+    role.name = uniqueName(role.name, roster.map(r => r.name), 12);
+    people.push(role);
+    ctx.updateRoom({...room, members: [...room.members, role.id]}, [], people);
+    return;
+  }
+  // Restore into fresh namespaces. Only identical character definitions may be reused.
+  const roleIds = new Map();
+  for (const item of data.roles) {
+    const role = publicRole(item);
+    const same = roster.find(r => JSON.stringify(publicRole(r)) === JSON.stringify(role));
+    const id = same?.id ?? uid();
+    roleIds.set(item.id, id);
+    if (!same) people.push({...role, id});
+  }
+  const mapId = id => roleIds.get(id);
+  const spaces = [...rooms], added = [], writes = [];
+  for (const item of data.rooms) {
+    const id = uid();
+    const chatIds = new Map(item.chats.map(c => [c.id, uid()]));
+    const omitted = {};
+    for (const chat of item.chats) {
+      const chatId = chatIds.get(chat.id);
+      added.push({id: chatId, title: chat.title, roomId: id});
+      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo}) => ({
+        name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo
+      }));
+      const books = Object.fromEntries(Object.entries(chat.books).map(([key, {text, enabled}]) => [mapId(key), {text, enabled}]));
+      writes.push([historyKey(chatId), history], [notebookKey(chatId), books]);
+      if (item.omitted[chat.id]) omitted[chatId] = item.omitted[chat.id];
+    }
+    const facts = item.facts.map(f => ({
+      id: uid(), scope: f.scope, time: f.time, text: f.text, owner: mapId(f.owner), other: mapId(f.other),
+      category: f.scope === 'relation' ? f.category : undefined,
+      revisions: f.revisions.map(({text,time,category}) => ({text,time,category: stances.includes(category) ? category : undefined})),
+      audience: f.scope === 'user' ? f.audience.map(mapId) : undefined,
+      source: f.source && {chat: chatIds.get(f.source.chat), index: f.source.index}
+    }));
+    spaces.push({id, name: uniqueName(item.name, spaces.map(r => r.name), 30), mode: item.mode, rules: item.rules,
+      members: item.members.map(mapId), facts, omitted,
+      privateNotes: Object.fromEntries(Object.entries(item.privateNotes).map(([key, value]) => [mapId(key), value]))});
+  }
+  if (!await ctx.changeConversation(added[0].id, [...added, ...conversations], undefined, spaces, people, writes)) {
+    throw new Error('恢复失败，请检查浏览器存储空间。');
+  }
+}
+
+function preview(data) {
+  pending = null;
+  $('restore-preview').hidden = true;
+  try {
+    validate(data);
+    pending = data;
+    $('restore-detail').textContent = new Date(data.time).toLocaleString('zh-CN') + ' · v' + version + '　' +
+      (data.kind === 'card' ? '把角色「' + data.roles[0].name + '」添加到当前房间。' :
+        '导入 ' + data.rooms.map(r => '「' + r.name + '」').join('、') + '，共 ' +
+        data.rooms.reduce((n, r) => n + r.chats.length, 0) + ' 个会话。恢复为新房间，保留现有数据。') +
+      '只导入你信任的文件，角色和群规会影响回复。';
+    $('restore-preview').hidden = false;
+    status('');
+  } catch {
+    status('备份格式无效或版本不兼容，未修改现有数据。');
+  }
+}
+
+function database() {
+  return dbPromise ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open('weizuo-local-backups', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('copies', {keyPath: 'time'});
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function snapshots(action, data) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('copies', action === 'list' ? 'readonly' : 'readwrite');
+    const store = tx.objectStore('copies');
+    if (action === 'clear') store.clear();
+    if (action === 'save') {
+      store.put(data);
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => keys.result.slice(0, -3).forEach(k => store.delete(k));
+    }
+    const list = action === 'list' && store.getAll();
+    tx.oncomplete = () => resolve(list && list.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export function scheduleBackup() {
+  clearTimeout(timer);
+  if (localStorage.getItem('weizuo.autoBackup') === 'off') return;
+  timer = setTimeout(async () => {
+    try {
+      await snapshots('save', capture(false));
+      if ($('backup').open) renderSnapshots();
+    } catch {
+      ctx.report('自动快照未能保存，可在侧栏手动导出备份。');
+    }
+  }, 800);
+}
+
+export async function clearSnapshots() {
+  clearTimeout(timer);
+  try {
+    await snapshots('clear');
+    if ($('backup').open) renderSnapshots();
+  } catch {
+    ctx.report('无法清理本机快照，请检查浏览器存储权限。');
+  }
+}
+
+async function renderSnapshots() {
+  try {
+    const data = await snapshots('list');
+    $('snapshots').replaceChildren(...data.reverse().map(item => {
+      const row = ctx.element('div', 'snapshot');
+      const open = ctx.element('button', '', '恢复');
+      open.onclick = () => preview(item);
+      row.append(ctx.element('small', '', new Date(item.time).toLocaleString('zh-CN') + ' · ' + item.rooms.length + ' 个房间'), open);
+      return row;
+    }));
+    $('clear-backups').hidden = !data.length;
+  } catch {
+    status('此浏览器无法使用自动快照，仍可导出文件。');
+  }
+}
+
+export function initBackups(context) {
+  ctx = context;
+  $('open-backup').onclick = () => {
+    ctx.sidebar(false);
+    $('auto-backup').checked = localStorage.getItem('weizuo.autoBackup') !== 'off';
+    $('restore-preview').hidden = true;
+    status('');
+    renderSnapshots();
+    $('backup').showModal();
+  };
+  $('backup').onclose = () => { pending = null; };
+  $('clear-backups').onclick = () => {
+    if (confirm('永久清空本机的自动快照？已导出的文件不受影响。')) {
+      $('restore-preview').hidden = true;
+      pending = null;
+      clearSnapshots();
+    }
+  };
+  $('auto-backup').onchange = () => {
+    localStorage.setItem('weizuo.autoBackup', $('auto-backup').checked ? 'on' : 'off');
+    scheduleBackup();
+  };
+  for (const key of ['export-all', 'export-room']) {
+    $(key).onclick = () => {
+      try {
+        const single = key === 'export-room';
+        const data = capture(single);
+        validate(data);
+        download(data, single ? ctx.state().room.name : '全部房间');
+      } catch {
+        status('有记录无法读取，未生成不完整的备份。');
+      }
+    };
+  }
+  $('import-file').onclick = () => $('file-in').click();
+  $('file-in').onchange = async () => {
+    const file = $('file-in').files[0];
+    $('file-in').value = '';
+    if (!file) return;
+    pending = null;
+    $('restore-preview').hidden = true;
+    if (file.size > 32 * 1024 * 1024) return status('文件超过 32 MB，请分房间导入。');
+    try {
+      preview(JSON.parse(await file.text()));
+    } catch {
+      status('无法读取，请选择围坐导出的 JSON 文件。');
+    }
+  };
+  $('dismiss-import').onclick = () => { pending = null; $('restore-preview').hidden = true; };
+  $('confirm-import').onclick = async () => {
+    if (!pending) return;
+    $('confirm-import').disabled = true;
+    try {
+      await restore(pending);
+      $('backup').close();
+      ctx.report('已导入副本，原有数据已保留。');
+    } catch (e) {
+      status(e.message || '导入失败，请检查文件和浏览器存储。');
+    } finally {
+      $('confirm-import').disabled = false;
+    }
+  };
+}
