@@ -2,7 +2,7 @@
 const RECENT = 24;
 const important = /决定|约好|确定|改成|改为|预算|截止|记住|喜欢|偏好|不想|不要|必须|以后|最终|就选|定了/;
 
-function terms(text) {
+export function terms(text) {
   const words = text.toLowerCase().matchAll(/[a-z0-9]+|(?=(\p{Script=Han}{2}))/gu);
   return new Set(Array.from(words, (match) => match[1] || match[0]));
 }
@@ -71,7 +71,8 @@ export function readDecision(content) {
   if (typeof decision.text !== 'string') throw new Error('未收到有效的发言内容。');
   const field = (name) => typeof decision[name] === 'string' ? decision[name].trim() : '';
   return {text: field('text'), replyTo: field('replyTo'), next: field('next'), remember: field('remember'),
-    stance: field('stance'), mood: field('mood'), delivery: field('delivery') === 'voice' ? 'voice' : 'text'};
+    stance: field('stance'), mood: field('mood'), delivery: field('delivery') === 'voice' ? 'voice' : 'text',
+    end: decision.end === true};
 }
 
 function addressedByName(roles, text) {
@@ -99,7 +100,7 @@ export async function runChat(roles, messages, {directed, discuss, single}, spea
   let last;
   let sent = 0;
   let quiet = 0;
-  while (sent < limit && quiet < 2) {
+  while (sent < limit && quiet < (discuss ? 2 : 1)) {
     const candidates = roles.filter((role) => role !== last && eligible(role));
     const addressed = required.shift();
     const role = addressed ?? (candidates.includes(next) ? next : leastRecent(candidates, messages));
@@ -120,6 +121,7 @@ export async function runChat(roles, messages, {directed, discuss, single}, spea
     sent++;
     last = role;
     quiet = 0;
+    if (!discuss && !required.length && !next && result.end) break;
     // Let a second member independently decide whether to add something. In
     // discussion mode give one more member a chance to respond to that exchange.
     if (!required.length && !next && sent >= (discuss ? 3 : 2)) break;

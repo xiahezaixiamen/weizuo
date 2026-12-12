@@ -1,3 +1,4 @@
+import {terms} from './conversation.js?v=20261212-meter';
 const $ = (id) => document.getElementById(id);
 const dialog = $('personal-dialog');
 const button = $('open-personal');
@@ -16,12 +17,53 @@ let saving;
 export function setPersonalChat(id) {
   currentChat = id;
   button.disabled = !id;
-  button.toggleAttribute('data-attached', contexts.has(id));
-  button.title = contexts.has(id) ? '本会话已启用个人信息' : '本会话未启用个人信息';
+  const applied = contexts.get(id);
+  const enabled = applied && !applied.used;
+  button.toggleAttribute('data-attached', Boolean(enabled));
+  button.title = enabled ? '本会话已启用个人信息' : '本会话未启用个人信息';
 }
 
-export function personalContext() {
-  return contexts.get(currentChat)?.context ?? '';
+// Rank excerpts locally, once per user turn. All speakers get the same evidence.
+export function personalContext(topic) {
+  const applied = contexts.get(currentChat);
+  if (!applied || applied.used) return null;
+  const chat = currentChat;
+  // Don't automatically re-send sensitive material after a failed one-shot turn.
+  // Keep the form available for explicit retry until a reply has been published.
+  const published = () => {
+    if (applied.once && contexts.get(chat) === applied) contexts.delete(chat);
+  };
+  if (applied.once) {
+    applied.used = true;
+    setPersonalChat(currentChat);
+  }
+  const budget = 2000;
+  if (applied.mode === 'full' || applied.context.length <= budget) return {text:applied.context, published};
+  const words = terms(topic);
+  const chunks = [];
+  for (const [name, text] of [['手写信息', applied.notes], ...[...applied.files].map(([path, file]) => [path,file.text])]) {
+    if (!text) continue;
+    for (let start = 0; start < text.length;) {
+      let end = Math.min(start + 440, text.length);
+      if (end < text.length) {
+        const stop = Math.max(text.lastIndexOf('。',end-1), text.lastIndexOf('\n',end-1));
+        if (stop >= start + 200) end = stop + 1;
+      }
+      const part = text.slice(start,end).trim();
+      const score = [...terms(name+' '+part)].filter(t => words.has(t)).length;
+      if (part) chunks.push({i:chunks.length, score, body:name.slice(-90)+'\n'+part});
+      start = end;
+    }
+  }
+  let remaining = budget;
+  const chosen = [];
+  for (const item of chunks.sort((a,b) => b.score - a.score || a.i - b.i)) {
+    const cost = item.body.length + (chosen.length ? 2 : 0);
+    if (cost > remaining) continue;
+    chosen.push(item);
+    remaining -= cost;
+  }
+  return {text:chosen.sort((a,b) => a.i-b.i).map(item => item.body).join('\n\n'), partial:true, published};
 }
 
 export function forgetPersonalChat(id) {
@@ -78,8 +120,10 @@ button.onclick = () => {
   fields.disabled = save.disabled = false;
   const applied = contexts.get(currentChat);
   draftFiles = new Map(applied?.files);
+  $('personal-mode').value = applied?.mode ?? 'smart';
+  $('personal-once').checked = applied?.once ?? false;
   notes.value = applied?.notes ?? '';
-  notice.textContent = '';
+  notice.textContent = applied?.used ? '上次没有收到回复。资料已暂停发送，重新保存后可再使用一次。' : '';
   renderFiles();
   dialog.showModal();
 };
@@ -116,7 +160,8 @@ $('personal-form').onsubmit = async (event) => {
       length += overhead + attachment.text.length;
     }
     const context = parts.join('\n\n');
-    if (context) contexts.set(id, {context, files: draftFiles, notes: text});
+    if (context) contexts.set(id, {context, files: draftFiles, notes: text,
+      mode: $('personal-mode').value, once: $('personal-once').checked});
     else forgetPersonalChat(id);
     setPersonalChat(id);
     dialog.close();

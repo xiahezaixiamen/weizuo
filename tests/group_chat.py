@@ -79,10 +79,10 @@ def check(browser, url):
     assert page.evaluate("JSON.parse(localStorage.getItem('weizuo.notebooks.legacy'))") == {
         "tang": {"enabled": True, "text": "我喜欢露营\n也喜欢桌游"}}
 
-    send("好，那桌游吧", {"text": "好呀"}, {"text": ""}, {"text": ""})
+    send("好，那桌游吧", {"text": "好呀"}, {"text": ""})
     done()
     expect(page.locator("#messages article")).to_have_count(7)
-    assert [c["status"] for c in log()[-1]["calls"]] == ["done", "silent", "silent"]
+    assert [c["status"] for c in log()[-1]["calls"]] == ["done", "silent"]
     assert prompts[4][1][-2]["text"] == "那就玩桌游。"
     send("@林序 @小雨 各说一句", {"text": "一", "next": "周野"}, {"text": "二"})
     done()

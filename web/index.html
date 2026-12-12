@@ -10,6 +10,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./style.css?v=20261212-spaces">
 <link rel="stylesheet" href="./studio.css?v=20261212-voice">
+<link rel="stylesheet" href="./usage.css?v=20261212-meter">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -49,7 +50,13 @@
   </div>
   <div id="dock">
     <button id="latest" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#down"/></svg><span>回到最新</span></button>
-    <div id="status" role="status"></div>
+    <div class="meter-line">
+      <div id="status" role="status"></div>
+      <button id="open-usage" type="button" aria-haspopup="dialog" title="查看 Token 用量与估算费用" disabled>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 16V9m5 7V4m5 12v-6m5 6V6" stroke-width="2.6"/></svg>
+        <span id="usage-now">用量与费用</span><span id="usage-total"></span><span id="usage-alert"></span>
+      </button>
+    </div>
     <div id="voice-bar" hidden>
       <span id="voice-state" role="status">语音房间</span>
       <button id="dictate"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#mic"/></svg>说话</button><button id="hush">打断</button><button id="hangup">退出语音</button>
@@ -200,25 +207,57 @@
     <div class="dialog-actions"><button id="export-card" type="button">导出角色卡</button><button type="submit" class="primary">保存角色</button></div>
   </form>
 </dialog>
+<dialog id="usage-dialog" aria-labelledby="usage-title">
+  <div class="dialoghead"><h2 id="usage-title">用量与费用</h2><button class="icon close" aria-label="关闭用量">×</button></div>
+  <select id="usage-scope" aria-label="统计范围"></select>
+  <div class="usage-head"><div><small>对话 Token</small><strong id="usage-tokens"></strong></div>
+    <div><small>预估总费用</small><strong id="usage-money"></strong></div></div>
+  <p class="detail" id="usage-count"></p>
+  <div id="usage-split" aria-hidden="true"></div>
+  <div class="usage-grid">
+    <div><span>输入</span><b id="usage-prompt"></b></div>
+    <div><span>输出</span><b id="usage-output"></b></div>
+    <div><span>缓存命中</span><b id="usage-hits"></b></div>
+    <div><span>其中思考</span><b id="usage-reason"></b></div>
+    <div><span>缓存未命中</span><b id="usage-miss"></b></div>
+    <div><span>命中率</span><b id="usage-hit"></b></div>
+  </div>
+  <div class="chat-cost"><span>模型对话</span><strong id="usage-chat"></strong></div>
+  <div class="speech-cost"><span>云端语音</span><strong id="usage-speech"></strong></div>
+  <p id="usage-warning" role="status"></p>
+  <section id="usage-actor-block"><h3>各成员用量</h3><div id="usage-actors"></div></section>
+  <details><summary>逐次请求</summary><div id="usage-lines"></div></details>
+  <details><summary>费用怎么算？</summary>
+    <div class="detail">
+      <p>对话用量来自 DeepSeek 返回的 usage。输入包含缓存命中部分，输出已包含思考。只有实际请求才会记账，未返回的部分不按零元处理。</p>
+      <p>每百万 Token 的人民币单价，依次为缓存命中、未命中、输出。空闲时 Flash 为 0.02、1、4 元，V4 Pro 为 0.15、4.5、13.5 元。高峰价格翻倍。</p>
+      <p>高峰按北京时间周一至周五 9–12 时、14–18 时估算，已排除 2026 和 2027 年公布的假期。云端语音按每万计费字符 1.5 元估算，试听计入会话。设备朗读不计费。</p>
+      <p>仅统计当前浏览器的本会话，不含旧版和导入前的用量。按 2026 年 12 月 12 日的价格估算，实际扣费以 DeepSeek 账单为准。<a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看官方价格</a></p>
+    </div>
+  </details>
+</dialog>
 <dialog id="log-dialog" aria-labelledby="log-title">
   <div class="dialoghead">
     <h2 id="log-title">群聊日志</h2>
     <button type="button" class="icon close" aria-label="关闭日志">×</button>
   </div>
   <div class="log-controls">
-    <label class="check"><input id="log-thinking" type="checkbox"> 后续请求开启思考</label>
+    <label class="log-filter">思考<select id="log-thinking"><option value="auto">自动</option><option value="on">始终开启</option><option value="off">始终关闭</option></select></label>
     <label class="log-filter" for="log-role">查看角色<select id="log-role"><option value="">全部角色</option></select></label>
     <button id="stop-log-discussion" type="button" hidden>停止讨论</button>
   </div>
-  <p class="detail">展开「发送给模型的内容」可查看近期 24 条群消息、更早的相关摘录和发言角色的记忆。选择不接话的请求也会记录。日志保存在此浏览器，较早的日志会滚动清理。</p>
+  <p class="detail">自动模式下，日常聊天快速回复，深入分析与讨论开启思考。选择从下一轮生效。日志含最近 24 条消息、更早的摘录和角色记忆，较早的日志会滚动清理。</p>
   <p id="log-notice" class="form-error" role="status"></p>
   <div id="log-entries" tabindex="0" aria-label="按轮次查看日志"></div>
 </dialog>
 <dialog id="personal-dialog" aria-labelledby="personal-title">
   <form id="personal-form">
     <div class="dialoghead"><h2 id="personal-title">个人信息</h2><button type="button" class="icon close" aria-label="关闭个人信息">×</button></div>
-    <p class="detail">支持 Markdown 和 TXT。从下一条群消息起，保存的资料会随模型请求发给 DeepSeek。刷新页面后需重新添加。</p>
+    <p class="detail">支持 Markdown 和 TXT。从下一条消息起，所选内容会随每位成员的请求发给 DeepSeek。刷新后需重新添加。</p>
     <fieldset id="personal-fields" aria-label="添加个人信息">
+      <label>发送范围<select id="personal-mode"><option value="smart">按话题选段 · 最多 2,000 字符</option><option value="full">发送全文 · 最多 24,000 字符</option></select></label>
+      <p class="detail">选段在本机完成，长资料可能遗漏细节。需要逐条核对时请选择全文。</p>
+      <label class="check"><input id="personal-once" type="checkbox">仅用于下一轮对话</label>
       <div class="dialog-actions"><button id="pick-personal-files" type="button">选文件</button><button id="pick-personal-folder" type="button">选文件夹</button></div>
       <input id="personal-pick" type="file" accept=".md,.markdown,.txt" multiple hidden>
       <input id="personal-folder" type="file" webkitdirectory hidden>
@@ -230,5 +269,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-voice"></script>
+<script type="module" src="./app.js?v=20261212-meter"></script>
 </body></html>

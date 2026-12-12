@@ -103,7 +103,7 @@ async function playCloud(item, rate, finish) {
   const voice = role.cloudVoice === 'tide' ? 'tide' : 'stella';
   const cached = recordings.get(message);
   item.controller = new AbortController();
-  const blob = cached?.voice === voice ? cached.blob : await ctx.synthesize(text, voice, item.controller.signal);
+  const blob = cached?.voice === voice ? cached.blob : await ctx.synthesize(text, voice, item.controller.signal, message);
   if (current !== item) return;
   if (message && blob.size < 5000000) {
     recordings.set(message, {voice, blob});

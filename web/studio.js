@@ -1,5 +1,5 @@
 import {fact, modes, newRoom, read, historyKey, revise, stances, traits} from './library.js';
-import {editSound, soundValues} from './voice.js?v=20261212-voice';
+import {editSound, soundValues} from './voice.js?v=20261212-meter';
 
 const $ = id => document.getElementById(id);
 let ctx, el, editingRoom, editingFact, tone;

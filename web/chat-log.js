@@ -1,3 +1,4 @@
+import {yuan} from './billing.js';
 const THINKING_KEY = 'weizuo.thinking';
 const MAX_ROUNDS = 60;
 // Keep enough room for the chat history and other settings in browser storage.
@@ -11,7 +12,7 @@ const thinkingInput = document.getElementById('log-thinking');
 const notice = document.getElementById('log-notice');
 const filter = document.getElementById('log-role');
 let rounds = [];
-let thinking = true;
+let thinking = 'auto';
 let currentKey;
 
 function dom(tag, text, className) {
@@ -33,6 +34,11 @@ function showCall(call, openIds) {
   const status = (call.finished ? ((call.finished - call.started) / 1000).toFixed(1) + ' 秒 · ' : '') + labels[call.status];
   const body = dom('div', undefined, 'log-call-body');
   body.append(dom('small', date.format(call.started) + ' · ' + (call.thinking ? '思考模式' : '快速回复')));
+  if (call.usage) {
+    const u = call.usage;
+    body.append(dom('p', u.total == null ? '接口未返回用量' :
+      u.total.toLocaleString('zh-CN') + ' tokens · ' + (u.cost == null ? '费用未知' : '约 ' + yuan(u.cost)), 'detail'));
+  }
   if (call.error) body.append(dom('p', call.error, 'form-error'));
   if (call.reasoning) {
     body.append(section('模型思考', dom('pre', call.reasoning), call.id + '-reasoning', openIds));
@@ -123,15 +129,16 @@ export function loadLog(id) {
 
 export function initLog() {
   try {
-    thinking = localStorage.getItem(THINKING_KEY) !== 'off';
+    const saved = localStorage.getItem(THINKING_KEY);
+    if (['on','off'].includes(saved)) thinking = saved;
   } catch {
     notice.textContent = '暂时无法读取已保存的思考设置。';
   }
-  thinkingInput.checked = thinking;
+  thinkingInput.value = thinking;
   thinkingInput.onchange = () => {
-    thinking = thinkingInput.checked;
+    thinking = thinkingInput.value;
     try {
-      localStorage.setItem(THINKING_KEY, thinking ? 'on' : 'off');
+      localStorage.setItem(THINKING_KEY, thinking);
     } catch {
       notice.textContent = '思考设置只在当前页面生效。';
     }
@@ -147,8 +154,9 @@ export function initLog() {
   };
 }
 
-export function beginRound(message, model) {
-  const round = {id: crypto.randomUUID(), time: Date.now(), message, model, thinking, calls: []};
+export function beginRound(message, model, deep) {
+  const useThinking = thinking === 'on' || (thinking === 'auto' && deep);
+  const round = {id: crypto.randomUUID(), time: Date.now(), message, model, thinking: useThinking, calls: []};
   rounds.push(round);
   return round;
 }
