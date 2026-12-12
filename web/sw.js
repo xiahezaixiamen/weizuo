@@ -1,10 +1,11 @@
 // Cache the published UI only. No chat requests, user data or third-party hosts.
 const prefix = 'weizuo-shell-' + self.registration.scope + '-';
-const current = prefix + '20261212-notices-1';
+const current = prefix + '20261212-life-1';
 const assets = [
   './', 'index.html', 'style.css', 'studio.css', 'app.js', 'chat-log.js', 'conversation.js',
   'personal-info.js', 'voice.js', 'library.js', 'backups.js', 'studio.js', 'manifest.webmanifest',
   'billing.js', 'usage.js', 'usage.css', 'portraits.js', 'relations.js',
+  'life.js', 'life.css', 'cast.js', 'initiative.js',
   'icons.svg', 'room.svg', 'mark.svg', 'app-192.png', 'app-512.png', 'roles.json',
   ...['_group', '阿棠', '一禾', '林序', '周野', '小雨', '江见'].map(name => 'roles/' + name + '.md')
 ].map(path => new URL(path, self.registration.scope).href);

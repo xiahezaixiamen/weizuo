@@ -230,7 +230,7 @@ dialog legend { padding: 0; margin-bottom: 8px; }
   .top { gap: 8px; }
   .chat-heading { flex-direction: column; gap: 1px; align-items: flex-start; }
   #conversation-title { max-width: 100%; font-size: 1.02rem; }
-  .chat-heading .glyph, .foot span:last-child { display: none; }
+  .chat-heading .glyph, .foot > span:last-child { display: none; }
   .chat-heading small { font-size: .78rem; }
   .foot { justify-content: center; }
   #compose { padding: 11px; }
@@ -302,7 +302,7 @@ dialog legend { padding: 0; margin-bottom: 8px; }
 @media (max-height: 495px) {
   #side { overflow: auto; }
   #members { flex: none; }
-  .foot, .empty p, .scene { display: none; }
+  .foot > span, .empty p, .scene { display: none; }
   #draft { min-height: 32px; }
   .top { height: 54px; }
 }

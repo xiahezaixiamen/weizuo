@@ -1,5 +1,5 @@
-import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-relations';
-import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-notices';
+import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-life';
+import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-life';
 import {editSound, soundValues} from './voice.js?v=20261212-meter';
 import {editPortrait, portraitValues} from './portraits.js';
 
@@ -56,6 +56,7 @@ export function renderStudio() {
   $('compact-room').textContent = room.name;
   document.title = '围坐 · ' + room.name;
   $('open-rooms').disabled = false;
+  $('open-cast').disabled = false;
   $('open-rooms').title = room.name + ' · ' + modes[room.mode] + '，点击管理房间';
   $('conversation-heading').textContent = '最近会话';
   $('empty').querySelector('p').textContent = room.mode === 'single' ? '这里默认由一位成员回应，也可以点名或发起讨论。'
@@ -127,7 +128,8 @@ function setScope(value) {
   $('scope-note').textContent = hints[scope];
   $('search-facts').value = '';
   $('new-fact').hidden = value === 'relation';
-  $('open-bond-history').hidden = value !== 'relation';
+  $('open-bond-history').hidden = $('graph-controls').hidden = value !== 'relation';
+  $('mine-graph').setAttribute('aria-pressed','false');
   $('filter-member').hidden = value === 'room';
   $('library-error').textContent = '';
   roleOptions($('filter-member'), roles, [new Option('全部成员', '')]);
@@ -140,6 +142,13 @@ function drawGraph(roles, pairs) {
   root.hidden = scope !== 'relation';
   root.replaceChildren();
   if (root.hidden) return;
+  const mine = $('mine-graph').getAttribute('aria-pressed') === 'true';
+  if (mine) {
+    const {room} = ctx.state();
+    const exchanges = room.facts.filter(f => f.scope === 'exchange' || (f.scope === 'like' && !f.other));
+    pairs = roles.map(r => ({a:r.id, b:'', kind:'neutral', events:exchanges.filter(f => f.owner === r.id)}))
+      .filter(p => p.events.length);
+  }
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 360 240');
@@ -152,20 +161,25 @@ function drawGraph(roles, pairs) {
   const positions = new Map();
   roles.forEach((role, i) => {
     const a = i * 2 * Math.PI / roles.length - Math.PI / 2;
-    const point = roles.length <= 2 ? [roles.length === 1 ? 180 : 75 + 210 * i, 120]
+    const point = roles.length <= 2 ? [roles.length === 1 ? (mine ? 75 : 180) : 75 + 210 * i, 120]
       : [180 + 139 * Math.cos(a), 120 + (crowded ? 96 : 86) * Math.sin(a)];
     positions.set(role.id, point);
   });
   const filter = $('filter-member');
   const dense = !selectedPair && !filter.value && pairs.length > 12;
   $('scope-note').textContent = dense ? '连线显示最近互动的 12 组。点头像查看这位成员的全部往来，或从下方选择两人。' : hints.relation;
+  if (mine) {
+    positions.set('',[roles.length === 1 ? 285 : 180,120]);
+    roles = [...roles,{id:'',name:'我'}];
+    $('scope-note').textContent = '连线表示成员和你的互动次数。点角色头像，查看对方眼中的你。';
+  }
   for (const {a, b, key, kind, events} of dense ? pairs.slice(0, 12) : pairs) {
     if (!positions.has(a) || !positions.has(b)) continue;
     const edge = document.createElementNS(ns, 'line');
     const [x1, y1] = positions.get(a);
     const [x2, y2] = positions.get(b);
     const show = selectedPair ? key === selectedPair : !filter.value || filter.value === a || filter.value === b;
-    if (!show) continue;
+    if (!mine && !show) continue;
     for (const [attr, value] of Object.entries({x1, y1, x2, y2, 'stroke-width': Math.min(7, 1 + Math.sqrt(events.length))})) edge.setAttribute(attr, value);
     edge.setAttribute('vector-effect', 'non-scaling-stroke');
     edge.setAttribute('class', kind);
@@ -174,11 +188,16 @@ function drawGraph(roles, pairs) {
   for (const r of roles) {
     const [x, y] = positions.get(r.id);
     const node = button('', () => {
+      if (mine) return ctx.openPair(r.id,'');
       selectedPair = '';
       filter.value = filter.value === r.id ? '' : r.id;
       renderFacts();
     });
-    node.setAttribute('aria-pressed', String(filter.value === r.id));
+    if (mine && !r.id) {
+      node.disabled = true;
+      node.className = 'graph-me';
+    } else if (mine) node.setAttribute('aria-haspopup','dialog');
+    else node.setAttribute('aria-pressed', String(filter.value === r.id));
     node.style.left = (x / 3.6) + '%';
     node.style.top = (y / 2.4) + '%';
     node.append(ctx.avatar(r), el('span', '', r.name));
@@ -246,6 +265,7 @@ function drawBonds(room, roles, pairs, selected, conversations) {
   if (dispute) add('上次分歧', member(dispute.owner).name + '说「' + dispute.text + '」');
   if (detail.children.length === 1) detail.append(el('p', '', '更多交流后，这里会显示双方的接话习惯和主动提过的偏好。'));
   detail.append(button('查看两人的历程', openBondHistory));
+  detail.append(button('双方印象与往事', () => ctx.openPair(current.a, current.b)));
 }
 
 function openBondHistory() {
@@ -372,7 +392,7 @@ export function renderBondNotices(added) {
 }
 
 export function refreshRelations(added) {
-  renderBondNotices(added);
+  if (added) renderBondNotices(added);
   if ($('library').open && scope === 'relation') renderFacts();
   if ($('bond-history').open) drawHistory();
 }
@@ -389,6 +409,9 @@ function renderFacts() {
   if (!pair) selectedPair = '';
   drawGraph(roles, pairs);
   drawBonds(room, roles, pairs, selected, conversations);
+  const mine = scope === 'relation' && $('mine-graph').getAttribute('aria-pressed') === 'true';
+  $('facts').hidden = $('search-facts').parentNode.hidden = mine;
+  if (mine) { $('bonds').hidden = true; return; }
   const rows = (pair ? pair.events : all).filter(f => (!selected || [f.owner, f.other, ...f.audience ?? []].includes(selected))
     && (f.text + (f.category ?? '')).toLowerCase().includes(query)).reverse().map(f => {
     const row = el('article', 'fact');
@@ -514,6 +537,12 @@ export function initStudio(context) {
   ctx = context;
   el = ctx.element;
   $('open-rooms').onclick = () => { ctx.sidebar(false); listRooms(); };
+  $('cast-members').onclick = () => { $('cast').close(); editRoom(ctx.state().room); };
+  $('mine-graph').onclick = () => {
+    const btn = $('mine-graph');
+    btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed') !== 'true'));
+    renderFacts();
+  };
   $('create-room').onclick = () => editRoom();
   $('room-form').onsubmit = saveRoom;
   $('room-preset').onchange = () => {

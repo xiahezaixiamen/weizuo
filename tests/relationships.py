@@ -127,7 +127,7 @@ def check(browser, url):
     expect(loc("#bond-detail")).to_contain_text("不同意在正午拍照4")
     expect(loc("#bond-detail")).to_contain_text("最近 8 次")
     expect(loc("#facts .fact")).to_have_count(9)
-    click("#bond-detail button")
+    click("#bond-detail button:first-of-type")
     expect(loc("#history-pair")).to_have_value("mist/pine")
     expect(loc("#history-list .bond-label")).to_have_text(["良性竞争", "求同存异", "渐有默契", "初识"])
     expect(loc(".history-change").first).to_contain_text("求同存异")
@@ -303,14 +303,14 @@ def check(browser, url):
         const data = JSON.parse(localStorage.getItem('weizuo.conversations'));
         const room = data.rooms.find(r => r.name === '另一个房间');
         const [a, b] = room.members;
-        for (let i = 0; i < 144; i++) {
+        for (let i = 0; i < 288; i++) {
           room.facts.push({id:'test'+i, scope:'relation', owner:i%2?a:b, other:i%2?b:a,
             text:'记录 <b>' + i + '</b>', category:i%16<8 ? '认同' : '质疑',
-            time:new Date(2025, 0, 1 + Math.floor(i / 48), 10, i % 48).getTime(), revisions:[]});
+            time:new Date(2025, 0, 1 + Math.floor(i / 96), 10, i % 96).getTime(), revisions:[]});
         }
         const key = 'weizuo.chat.' + data.selected;
         const history = JSON.parse(localStorage.getItem(key));
-        const early = room.facts[2];
+        const early = room.facts.find(f => f.id === 'test2');
         early.source = {chat:data.selected, index:history.length};
         const author = JSON.parse(localStorage.getItem('weizuo.roles')).find(r => r.id === early.owner);
         history.push({name:author.name, roleId:author.id, text:early.text, time:early.time});

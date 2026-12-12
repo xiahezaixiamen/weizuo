@@ -1,4 +1,5 @@
-import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js';
+import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js?v=20261212-life';
+import {origins} from './life.js';
 
 const $ = id => document.getElementById(id);
 const version = 1;
@@ -9,7 +10,7 @@ const pack = (kind, contents) => ({app: 'weizuo', version, kind, time: Date.now(
 function publicRole(role) {
   const {id, name, title, tone, photo, persona, nickname, voice, mood, cloudVoice, voiceRate, voiceMode} = role;
   const sliders = role.traits && Object.fromEntries(Object.keys(traits).map(k => [k, role.traits[k]]));
-  return {id, name, title, tone, photo, persona, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
+  return {id, name, title, tone, photo, persona, background:role.background, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
 }
 
 // Build exports from an explicit allowlist. Never walk the origin's storage.
@@ -79,6 +80,7 @@ function checkRole(role) {
     /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(role.photo));
   ensure(string(role.nickname ?? '', 32) && string(role.voice ?? '', 500)
     && (!role.mood || moods.includes(role.mood) || role.mood === '自动'));
+  ensure(string(role.background ?? '', 800));
   ensure(['stella', 'tide'].includes(role.cloudVoice ?? 'stella') && ['auto', 'text', 'voice'].includes(role.voiceMode ?? 'auto')
     && [0.8, 0.9, 1, 1.1, 1.25, 1.5].includes(role.voiceRate ?? 1));
   if (role.traits) ensure(Object.keys(traits).every(k => Number.isInteger(role.traits[k]) && role.traits[k] >= 0 && role.traits[k] <= 100));
@@ -89,7 +91,7 @@ function validate(data) {
   data.roles.forEach(checkRole);
   const ids = new Map(data.roles.map(r => [r.id, r.name]));
   ensure(ids.size === data.roles.length);
-  if (data.kind === 'card') return ensure(ids.size === 1);
+  if (data.kind === 'card') return ensure(ids.size <= 12);
   ensure(['room', 'all'].includes(data.kind) && Array.isArray(data.rooms) && data.rooms.length);
   for (const room of data.rooms) {
     ensure(validId(room.id) && string(room.name, 30) && room.name && string(room.rules, 1200) && Object.hasOwn(modes, room.mode));
@@ -104,6 +106,7 @@ function validate(data) {
         ensure(time(m.time) && string(m.name, 24) && string(m.text, 100000) && string(m.replyTo ?? '', 24));
         // Messages predating room support only have a display name.
         ensure(m.roleId == null || ids.has(m.roleId));
+        ensure(m.replyIndex == null || (Number.isInteger(m.replyIndex) && m.replyIndex >= 0 && m.replyIndex < chat.messages.length));
         ensure(m.delivery == null || m.delivery === 'text' || (m.delivery === 'voice' && m.name !== '我' && moods.includes(m.mood)));
       }
       for (const [id, b] of Object.entries(chat.books)) ensure(ids.has(id) && string(b.text, 1200) && typeof b.enabled === 'boolean');
@@ -111,10 +114,13 @@ function validate(data) {
       ensure(Array.isArray(omitted) && omitted.every(i => Number.isInteger(i) && chat.messages[i]));
     }
     for (const f of room.facts) {
-      ensure(['user', 'room', 'role', 'relation'].includes(f.scope) && time(f.time) && string(f.text, 480) && Array.isArray(f.revisions));
+      ensure(['user','room','role','relation','origin','episode','exchange','story','like'].includes(f.scope) && time(f.time) && string(f.text, 480) && Array.isArray(f.revisions));
       ensure(f.revisions.every(r => string(r.text, 480) && time(r.time)));
       if (f.scope === 'user') ensure(Array.isArray(f.audience) && f.audience.length && f.audience.every(id => ids.has(id)));
-      if (['role', 'relation'].includes(f.scope)) ensure(ids.has(f.owner));
+      if (!['user','room'].includes(f.scope)) ensure(ids.has(f.owner));
+      if (f.other != null) ensure(ids.has(f.other) && f.owner !== f.other);
+      if (f.scope === 'origin') ensure(origins.includes(f.category));
+      if (f.scope === 'exchange') ensure(stances.includes(f.category) && [-1,0,1].includes(f.effect ?? 0));
       if (f.scope === 'relation') ensure(ids.has(f.other) && stances.includes(f.category));
       if (f.source) ensure(Number.isInteger(f.source.index) && room.chats.find(c => c.id === f.source.chat)?.messages[f.source.index]);
     }
@@ -136,11 +142,15 @@ async function restore(data) {
   if (busy) throw new Error('请先停止当前回复。');
   const people = [...roster];
   if (data.kind === 'card') {
-    if (room.members.length >= 12) throw new Error('房间已满，请先调整成员。');
-    const role = {...publicRole(data.roles[0]), id: uid()};
-    role.name = uniqueName(role.name, roster.map(r => r.name), 12);
-    people.push(role);
-    ctx.updateRoom({...room, members: [...room.members, role.id]}, [], people);
+    if (room.members.length + data.roles.length > 12) throw new Error('房间最多 12 位角色，请先调整成员。');
+    const members = [...room.members];
+    for (const item of data.roles) {
+      const role = {...publicRole(item), id: uid()};
+      role.name = uniqueName(role.name, people.map(r => r.name), 12);
+      people.push(role);
+      members.push(role.id);
+    }
+    ctx.updateRoom({...room, members}, [], people);
     return;
   }
   // Restore into fresh namespaces. Only identical character definitions may be reused.
@@ -161,8 +171,9 @@ async function restore(data) {
     for (const chat of item.chats) {
       const chatId = chatIds.get(chat.id);
       added.push({id: chatId, title: chat.title, roomId: id, ...(chat.manualTitle === true ? {manualTitle: true} : {})});
-      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood}) => ({
+      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood, replyIndex, proactive}) => ({
         name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo,
+        replyIndex, proactive: proactive === true || undefined,
         ...(delivery === 'voice' ? {delivery, mood} : {})
       }));
       const books = Object.fromEntries(Object.entries(chat.books).map(([key, {text, enabled}]) => [mapId(key), {text, enabled}]));
@@ -171,7 +182,8 @@ async function restore(data) {
     }
     const facts = item.facts.map(f => ({
       id: uid(), scope: f.scope, time: f.time, text: f.text, owner: mapId(f.owner), other: mapId(f.other),
-      category: f.scope === 'relation' ? f.category : undefined,
+      category: ['relation','origin','exchange'].includes(f.scope) ? f.category : undefined,
+      effect: f.scope === 'exchange' ? f.effect : undefined,
       revisions: f.revisions.map(({text,time,category}) => ({text,time,category: stances.includes(category) ? category : undefined})),
       audience: f.scope === 'user' ? f.audience.map(mapId) : undefined,
       source: f.source && {chat: chatIds.get(f.source.chat), index: f.source.index}
@@ -192,7 +204,7 @@ function preview(data) {
     validate(data);
     pending = data;
     $('restore-detail').textContent = new Date(data.time).toLocaleString('zh-CN') + ' · v' + version + '　' +
-      (data.kind === 'card' ? '把角色「' + data.roles[0].name + '」添加到当前房间。' :
+      (data.kind === 'card' ? '把角色「' + data.roles.map(r => r.name).join('、') + '」添加到当前房间。' :
         '导入 ' + data.rooms.map(r => '「' + r.name + '」').join('、') + '，共 ' +
         data.rooms.reduce((n, r) => n + r.chats.length, 0) + ' 个会话。恢复为新房间，保留现有数据。') +
       '只导入你信任的文件，角色和群规会影响回复。';
@@ -304,14 +316,18 @@ export function initBackups(context) {
   }
   $('import-file').onclick = () => $('file-in').click();
   $('file-in').onchange = async () => {
-    const file = $('file-in').files[0];
+    const files = [...$('file-in').files];
     $('file-in').value = '';
-    if (!file) return;
+    if (!files.length) return;
     pending = null;
     $('restore-preview').hidden = true;
-    if (file.size > 32 * 1024 * 1024) return status('文件超过 32 MB，请分房间导入。');
+    if (files.reduce((n,f) => n + f.size,0) > 32 * 1024 * 1024) return status('文件超过 32 MB，请分房间导入。');
     try {
-      preview(JSON.parse(await file.text()));
+      const data = await Promise.all(files.map(async file => JSON.parse(await file.text())));
+      if (data.length === 1) return preview(data[0]);
+      if (data.some(d => d.kind !== 'card')) return status('多选仅支持角色卡。请单独导入房间备份。');
+      data.forEach(validate);
+      preview(pack('card', {roles:data.flatMap(d => d.roles.map(role => ({...role,id:uid()})))}));
     } catch {
       status('无法读取，请选择围坐导出的 JSON 文件。');
     }

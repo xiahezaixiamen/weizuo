@@ -8,9 +8,10 @@
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./style.css?v=20261212-rename">
-<link rel="stylesheet" href="./studio.css?v=20261212-notices">
-<link rel="stylesheet" href="./usage.css?v=20261212-portraits">
+<link rel="stylesheet" href="./style.css?v=20261212-life">
+<link rel="stylesheet" href="./studio.css?v=20261212-life">
+<link rel="stylesheet" href="./usage.css?v=20261212-life">
+<link rel="stylesheet" href="./life.css?v=20261212-life">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -19,7 +20,7 @@
   <button id="new-chat" type="button" class="primary" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg>新建会话</button>
   <h2 id="conversation-heading">最近会话</h2>
   <nav id="conversations" aria-labelledby="conversation-heading"></nav>
-  <div class="member-head"><h2>房间成员</h2><button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg></button></div>
+  <div class="member-head"><h2>房间成员</h2><button id="open-cast" aria-haspopup="dialog" disabled>角色中心</button><button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg></button></div>
   <div id="members"></div>
   <footer><button id="open-backup" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg>备份与恢复</button><button id="install" hidden>安装围坐</button></footer>
 </aside>
@@ -50,13 +51,7 @@
   </div>
   <div id="dock">
     <button id="latest" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#down"/></svg><span>回到最新</span></button>
-    <div class="meter-line">
-      <div id="status" role="status"></div>
-      <button id="open-usage" type="button" aria-haspopup="dialog" title="查看 Token 用量与估算费用" disabled>
-        <svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 16V9m5 7V4m5 12v-6m5 6V6" stroke-width="2.6"/></svg>
-        <span id="usage-now">用量与费用</span><span id="usage-total"></span><span id="usage-alert"></span>
-      </button>
-    </div>
+    <div id="status" role="status"></div>
     <div id="voice-bar" hidden>
       <span id="voice-state" role="status">语音房间</span>
       <button id="dictate"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#mic"/></svg>说话</button><button id="hush">打断</button><button id="hangup">退出语音</button>
@@ -73,7 +68,13 @@
       </div>
       <div id="mentions" role="group" aria-label="选择要点名的成员" hidden></div>
     </form>
-    <div class="foot"><span>群聊上下文和当前角色的记忆会发送至 DeepSeek</span><span>Enter 发送　Shift + Enter 换行</span></div>
+    <div class="foot">
+      <button id="open-usage" type="button" aria-haspopup="dialog" title="查看本房间所有角色的用量和预估费用" disabled>
+        <svg class="glyph" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 16V9m5 7V4m5 12v-6m5 6V6" stroke-width="2.6"/></svg>
+        <b>用量与费用</b><span id="usage-total">本房间用量</span><span id="usage-alert"></span>
+      </button>
+      <span>Enter 发送　Shift + Enter 换行</span>
+    </div>
   </div>
 </main>
 <dialog id="rooms-dialog" aria-labelledby="rooms-title">
@@ -101,6 +102,10 @@
   <div class="scope-intro">
     <p class="detail" id="scope-note"></p>
     <button id="open-bond-history" aria-haspopup="dialog" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#log"/></svg>关系历程</button>
+  </div>
+  <div id="graph-controls" hidden>
+    <button id="mine-graph" aria-pressed="false">我与成员</button>
+    <button id="open-dimensions" aria-haspopup="dialog">关系维度与共同往事</button>
   </div>
   <div id="network" hidden></div>
   <section id="bonds" aria-label="成员相处近况" hidden>
@@ -138,8 +143,8 @@
 <dialog id="backup" aria-labelledby="backup-title">
   <div class="dialoghead"><h2 id="backup-title">备份与恢复</h2><button type="button" class="icon close" aria-label="关闭备份">×</button></div>
   <p class="detail">备份包含聊天、角色和头像、群规、记忆和关系。不会导出密钥、日志或临时附件。文件为明文，请妥善保管。</p>
-  <div class="archive-tools"><button id="export-all" class="primary">导出全部</button><button id="export-room">导出当前房间</button><button id="import-file">导入文件</button><input type="file" id="file-in" accept=".json" hidden></div>
-  <p class="detail">支持导入备份、单个房间和角色卡。在角色设置中可以单独导出角色卡。</p>
+  <div class="archive-tools"><button id="export-all" class="primary">导出全部</button><button id="export-room">导出当前房间</button><button id="import-file">导入文件</button><input type="file" id="file-in" accept=".json" multiple hidden></div>
+  <p class="detail">支持导入备份、单个房间，也可多选角色卡一起导入。在角色设置中可以单独导出角色卡。</p>
   <label class="check"><input type="checkbox" id="auto-backup">自动保存最近 3 份本机快照</label>
   <p class="detail">快照保存在当前浏览器，清除站点数据时会一并删除。换设备前请导出文件。</p>
   <div id="snapshots"></div><button id="clear-backups">清空本机快照</button>
@@ -199,10 +204,52 @@
     <label class="check"><input id="remember" type="checkbox"> 记住密钥于此浏览器</label>
     <label for="model">模型</label>
     <select id="model"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select>
-    <p class="detail">网页直连 DeepSeek。普通聊天最多发出 5 条回复。每次判断是否接话都会调用模型，选择沉默也会产生用量。费用由你的 DeepSeek 账户承担。</p>
+    <p class="detail">群聊上下文和当前角色的记忆会发送至 DeepSeek。普通聊天最多发出 5 条回复。每次判断是否接话都会调用模型，选择沉默也会产生用量。费用由你的 DeepSeek 账户承担。</p>
     <div id="settings-error" class="form-error" role="alert"></div>
     <div class="dialog-actions"><button type="button" id="forget">移除密钥</button><button type="button" id="test-key">测试连接</button><button type="submit" class="primary">保存设置</button></div>
   </form>
+</dialog>
+<dialog id="cast" aria-labelledby="cast-title">
+  <div class="dialoghead"><h2 id="cast-title">角色中心</h2><button class="icon close" aria-label="关闭角色中心">×</button></div>
+  <div class="segments" id="cast-tabs"><button data-panel="people">房间角色</button><button data-panel="bonds">关系与往事</button><button data-panel="idle">主动聊天</button></div>
+  <section id="cast-people">
+    <div class="cast-actions cast-tools"><button id="cast-create" class="primary">新建角色</button><button id="cast-import">批量导入</button><button id="cast-members">调整成员</button></div>
+    <div id="cast-list"></div>
+    <p class="detail">点角色看成长记录和生活片段。心情由近期公开互动推测，约 6 小时后恢复平静。</p>
+    <section id="growth" hidden>
+      <h3 id="growth-title"></h3><div id="growth-list"></div>
+    </section>
+  </section>
+  <section id="cast-bonds" hidden>
+    <div class="pair-select"><select id="view-role" aria-label="选择角色"></select><span>与</span><select id="view-other" aria-label="选择关系对象"></select></div>
+    <div id="dimensions"></div>
+    <p class="detail">依据本房间的互动推测，数值为 0–100 的游戏设定。选择「我」可查看角色对你的印象。</p>
+    <details class="cast-editor" id="origin-editor">
+      <summary>设定相识背景</summary>
+      <form id="origin-form">
+        <select id="origin-kind" aria-label="初始关系"></select>
+        <input id="origin-note" maxlength="160" placeholder="例如，一起经营过一家旧书店" aria-label="相识经历">
+        <p class="detail">作为这两位的共同背景，不会改写已有互动。选初次见面并清空文字即可重置。</p>
+        <button>保存背景</button>
+      </form>
+    </details>
+    <h3>共同往事</h3>
+    <form id="episode-form"><input id="episode" maxlength="160" required aria-label="共同回忆" placeholder="写下两人都记得的一件事"><button>记下</button></form>
+    <div id="episodes"></div>
+  </section>
+  <section id="cast-idle" hidden>
+    <form id="idle-form">
+      <label class="check"><input type="checkbox" id="idle-on">允许本房间的角色主动发起聊天</label>
+      <p class="detail">只在围坐页面处于前台、停留在本房间且没有草稿时运行。每次最多两位角色发言，会调用 DeepSeek，不会附带个人信息文件。</p>
+      <div class="fields"><label>开始时间<input type="time" id="idle-start" required></label><label>结束时间<input type="time" id="idle-end" required></label></div>
+      <div class="fields"><label>空闲间隔<select id="idle-gap"><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">1 小时</option><option value="180">3 小时</option></select></label>
+      <label>每日预算（元）<input id="idle-budget" type="number" min="0.001" max="1000" step="0.001" required></label></div>
+      <p id="idle-spend"></p>
+      <p class="detail">按本机时间，开始和结束相同表示全天。当日房间支出达到预算或费用不确定时暂停主动聊天。已发出的请求可能超出预算，手动聊天不受限制。</p>
+      <div class="cast-actions"><button class="primary">保存设置</button><button id="idle-now" type="button">现在发起一次</button></div>
+    </form>
+  </section>
+  <p id="cast-status" role="status"></p>
 </dialog>
 <dialog id="profile" aria-labelledby="profile-title">
   <form id="role-form">
@@ -233,7 +280,11 @@
       <div class="dialog-actions"><button id="try-voice" type="button">试听</button><button type="button" id="stop-preview">停止试听</button></div>
       <p id="preview-status" class="detail" role="status"></p>
     </details>
-    <label for="persona">人设 · Markdown</label>
+    <label for="background">角色背景 · 虚构</label>
+    <textarea id="background" rows="2" maxlength="800" placeholder="成长经历、日常生活，或一句创作灵感"></textarea>
+    <div class="persona-head"><label for="persona">人设 · Markdown</label><button type="button" id="draft-persona">用 DeepSeek 生成人设</button></div>
+    <p class="detail" id="persona-hint">生成时仅发送姓名、身份和背景，按一次模型请求计费。可以先预览再采用。</p>
+    <div id="persona-preview" hidden><p></p><button type="button" id="use-persona">采用这份人设</button></div>
     <textarea id="persona" rows="5" maxlength="4000" required></textarea>
     <p class="detail">写下说话风格和相处习惯。另起一行写「回复延迟：1.2–3.5 秒」可设置发言前的等待时间。</p>
     <label for="memory">长期记忆 · Markdown</label>
@@ -257,6 +308,7 @@
 <dialog id="usage-dialog" aria-labelledby="usage-title">
   <div class="dialoghead"><h2 id="usage-title">用量与费用</h2><button class="icon close" aria-label="关闭用量">×</button></div>
   <select id="usage-scope" aria-label="统计范围"></select>
+  <p id="usage-now" class="detail"></p>
   <div class="usage-head"><div><small>对话 Token</small><strong id="usage-tokens"></strong></div>
     <div><small>预估总费用</small><strong id="usage-money"></strong></div></div>
   <p class="detail" id="usage-count"></p>
@@ -279,7 +331,7 @@
       <p>对话用量来自 DeepSeek 返回的 usage。输入包含缓存命中部分，输出已包含思考。只有实际请求才会记账，未返回的部分不按零元处理。</p>
       <p>每百万 Token 的人民币单价，依次为缓存命中、未命中、输出。空闲时 Flash 为 0.02、1、4 元，V4 Pro 为 0.15、4.5、13.5 元。高峰价格翻倍。</p>
       <p>高峰按北京时间周一至周五 9–12 时、14–18 时估算，已排除 2026 和 2027 年公布的假期。云端语音按每万计费字符 1.5 元估算，试听计入会话。设备朗读不计费。</p>
-      <p>仅统计当前浏览器的本会话，不含旧版和导入前的用量。按 2026 年 12 月 12 日的价格估算，实际扣费以 DeepSeek 账单为准。<a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看官方价格</a></p>
+      <p>统计本机当前房间保留的会话。按本地时间分日，周一开始。不含旧版和导入前的用量。按 2026 年 12 月 12 日的价格估算，实际扣费以 DeepSeek 账单为准。<a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看官方价格</a></p>
     </div>
   </details>
 </dialog>
@@ -316,5 +368,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-notices"></script>
+<script type="module" src="./app.js?v=20261212-life"></script>
 </body></html>

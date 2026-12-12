@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const number = n => n == null ? '—' : n.toLocaleString('zh-CN');
 const states = {pending:'请求中', received:'已返回', done:'已回复', silent:'未接话', failed:'失败', cancelled:'已停止', interrupted:'已中断'};
 export const usageKey = id => 'weizuo.usage.' + id;
-let ledger, avatar;
+let ledger, avatar, state;
 const dialog = $('usage-dialog');
 const select = $('usage-scope');
 
@@ -31,34 +31,81 @@ function recentRound() {
   return ledger.rows.findLast(r => r.kind !== 'speech' && r.round != null)?.round;
 }
 
-function showBadge(row) {
-  if (row.index == null || row.kind === 'speech') return;
-  const header = $('messages').children[row.index]?.querySelector('.message-head');
-  if (!header || header.querySelector('.message-usage')) return;
-  const button = el('button', 'message-usage', receipt(row));
-  button.title = '查看这一轮用量';
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.onclick = () => open(row.round);
-  header.insertBefore(button, header.querySelector('.pin'));
+function storedRows(key) {
+  const rows = JSON.parse(localStorage.getItem(key) ?? '[]');
+  if (!Array.isArray(rows) || rows.some(r => !r || typeof r.role !== 'string')) throw new Error();
+  return rows;
 }
 
-export function loadUsage(id, messages, drawAvatar) {
+export function refreshRoomUsage() {
+  const {room, conversations} = state();
+  ledger.others = [];
+  ledger.incomplete = false;
+  for (const c of conversations) {
+    const key = usageKey(c.id);
+    if (c.roomId !== room.id || key === ledger.key) continue;
+    try {
+      for (const row of storedRows(key)) ledger.others.push(row);
+    } catch { ledger.incomplete = true; }
+  }
+  render();
+}
+
+function startOf(period) {
+  const d = new Date();
+  d.setHours(0,0,0,0);
+  if (period === 'week') d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  if (period === 'month') d.setDate(1);
+  return d.getTime();
+}
+
+const roomRows = () => ledger.others.concat(ledger.rows);
+const periodRows = period => {
+  const since = startOf(period);
+  return roomRows().filter(r => r.time >= since);
+};
+
+// A deleted conversation leaves only its current day's cost for the spending guard.
+const guardKey = () => 'weizuo.spent.' + state().room.id;
+function removedToday() {
+  const old = JSON.parse(localStorage.getItem(guardKey()) ?? 'null');
+  return old?.day === startOf('today') ? old : {cost:0, uncertain:false};
+}
+const incomplete = s => !!(s.unknownCost || s.pending || s.missing);
+export function retainDailyCost(id) {
+  const since = startOf('today');
+  try {
+    const old = removedToday();
+    let s;
+    try { s = sumUsage(storedRows(usageKey(id)).filter(r => r.time >= since)); }
+    catch { s = {missing:1}; }
+    const cost = old.cost + (s.cost ?? 0);
+    localStorage.setItem(guardKey(), JSON.stringify({day:since, cost, uncertain: old.uncertain || incomplete(s)}));
+  } catch { ledger.unsaved = true; }
+}
+export function dailySpend() {
+  const s = sumUsage(periodRows('today'));
+  const removed = removedToday();
+  return {amount: ((s.cost ?? 0) + removed.cost) / 1e8,
+    uncertain: !!(ledger.unreadable || ledger.incomplete || ledger.unsaved || removed.uncertain || incomplete(s))};
+}
+
+export function loadUsage(id, messages, drawAvatar, getState) {
+  state = getState;
   avatar = drawAvatar;
   const key = usageKey(id);
   ledger = {key, messages, rows: []};
   try {
-    const rows = JSON.parse(localStorage.getItem(key) ?? '[]');
-    if (!Array.isArray(rows) || rows.some(r => !r || typeof r.role !== 'string')) throw new Error();
+    const rows = storedRows(key);
     ledger.rows = rows;
     for (const row of rows) {
       if (row.state === 'pending' || row.state === 'received') row.state = 'interrupted';
-      showBadge(row);
     }
   } catch {
     ledger.rows = [];
     ledger.unreadable = true;
   }
-  render();
+  refreshRoomUsage();
 }
 
 function persist() {
@@ -86,7 +133,6 @@ export function receiveUsage(row, result) {
 
 export function finishUsage(row, status) {
   row.state = status;
-  showBadge(row);
   persist();
 }
 
@@ -112,13 +158,14 @@ export async function trackSpeech(message, text, request) {
   }
 }
 
-function open(round) {
-  const ids = [...new Set(ledger.rows.filter(r => r.round != null).map(r => r.round))].sort((a,b) => b-a);
-  select.replaceChildren(new Option('整个会话', 'all'), ...ids.map((id, i) => {
-    const text = ledger.messages[id]?.text?.replace(/\s+/g,' ').slice(0,24) ?? '';
+function open() {
+  const ids = [...new Set(ledger.rows.filter(r => r.round != null).map(r => r.round))].reverse();
+  select.replaceChildren(new Option('本房间 · 全部会话', 'room'), new Option('本房间 · 今天', 'today'),
+    new Option('本房间 · 本周', 'week'), new Option('本房间 · 本月', 'month'), new Option('当前会话', 'all'), ...ids.map((id, i) => {
+    const text = typeof id === 'string' ? '角色主动聊天' : ledger.messages[id]?.text?.replace(/\s+/g,' ').slice(0,24) ?? '';
     return new Option((i ? '第 ' + (ids.length-i) + ' 轮' : '本轮') + ' · ' + text, id);
   }));
-  select.value = round == null ? 'all' : String(round);
+  select.value = 'room';
   renderDetails();
   dialog.showModal();
   dialog.scrollTop = 0;
@@ -127,24 +174,28 @@ function open(round) {
 function render() {
   const rows = ledger.rows;
   const last = recentRound();
-  const s = sumUsage(rows);
-  const onlyRound = last != null && rows.every(r => r.round === last);
-  $('usage-now').textContent = last == null ? '用量与费用' : '本轮 ' + receipt(sumUsage(rows.filter(r => r.round === last)));
-  $('usage-total').textContent = rows.length && !onlyRound ? '会话 ' + receipt(s) : '';
-  $('usage-alert').textContent = ledger.unreadable ? '用量记录无法读取' : ledger.unsaved ? '用量未保存' : '';
+  const all = roomRows();
+  const s = sumUsage(all);
+  $('usage-now').textContent = last == null ? '' : '当前会话最近一轮 ' + receipt(sumUsage(rows.filter(r => r.round === last)));
+  $('usage-total').textContent = '本房间 ' + (all.length ? receipt(s) : ledger.unreadable || ledger.incomplete ? '—' : '0 tokens ≈ ¥0.00');
+  $('usage-alert').textContent = ledger.unreadable || ledger.incomplete ? '部分记录无法读取' : ledger.unsaved ? '用量未保存' : '';
   $('open-usage').disabled = false;
   if (dialog.open) renderDetails();
 }
 
 function renderDetails() {
-  const all = select.value === 'all';
-  const rows = ledger.rows.filter(r => all || r.round === Number(select.value));
+  const scope = select.value;
+  const all = scope === 'all';
+  const rows = scope === 'room' ? roomRows() : ['today','week','month'].includes(scope) ? periodRows(scope)
+    : ledger.rows.filter(r => all || String(r.round) === scope);
+  if (!all) rows.sort((a,b) => a.time - b.time);
   const s = sumUsage(rows);
   const chatOnly = rows.filter(r => r.kind !== 'speech');
   const chat = sumUsage(chatOnly);
   const warnings = [];
+  if (scope === 'room' && ledger.others.length) warnings.push('包含本房间其他会话的用量。');
   if (!rows.length) warnings.push('发送消息后，DeepSeek 返回的用量会显示在这里。');
-  if (all && ledger.messages.length && !ledger.rows.some(r => r.round === 0))
+  if (all && ledger.messages.length && !ledger.rows.some(r => r.round === 0 || typeof r.round === 'string'))
     warnings.push('历史消息缺少用量，只统计有记录的请求。');
   if (s.pending) warnings.push(s.pending + ' 次请求还在统计。');
   if (s.missing) warnings.push(s.missing + ' 次没有返回用量，未计入合计。');
@@ -196,7 +247,7 @@ function renderDetails() {
     const label = speech ? '云端语音' : row.model + (row.peak == null ? '' : row.peak ? ' · 高峰' : ' · 空闲');
     const status = speech && row.state === 'done' ? '已合成' : states[row.state];
     line.append(el('strong','',row.role + ' · ' + status),el('span','',receipt(row)),
-      el('small','',new Date(row.time).toLocaleTimeString('zh-CN') + ' · ' + label),
+      el('small','',new Date(row.time).toLocaleString('zh-CN') + ' · ' + label),
       el('small','',speech ? (row.chars == null ? '未确认费用' : number(row.chars) + ' 字符') :
         '输入 ' + number(row.input) + ' · 命中 ' + number(row.hit) + ' · 输出 ' + number(row.output) + ' · 思考 ' + number(row.thinking)));
     return line;

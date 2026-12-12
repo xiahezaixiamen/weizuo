@@ -174,7 +174,8 @@ def check(browser, url):
     loc("#draft").fill("@阿棠 测试头像")
     click("#send")
     expect(loc(".message .portrait-link img")).to_have_attribute("src", photo)
-    expect(loc(".message-usage")).to_be_visible()
+    expect(loc(".message-usage")).to_have_count(0)
+    expect(loc(".foot #open-usage")).to_be_visible()
     assert len(calls) == 1 and "data:image" not in calls[0]
     assert not p.evaluate("""Object.keys(localStorage).some(k =>
         k !== 'weizuo.roles' && localStorage.getItem(k).includes('data:image/'))""")

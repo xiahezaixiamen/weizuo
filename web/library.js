@@ -1,4 +1,4 @@
-import {socialMemory} from './relations.js';
+import {socialMemory} from './relations.js?v=20261212-life';
 
 export const uid = () => crypto.randomUUID();
 export const historyKey = id => id === 'legacy' ? 'weizuo.chat' : 'weizuo.chat.' + id;
@@ -135,6 +135,7 @@ export function revise(room, original, replacement, items) {
 
 export function personaDetails(role) {
   return [
+    role.background && '虚构背景：' + role.background,
     role.nickname && '对用户的称呼：' + role.nickname,
     role.traits && '性格倾向（0 至 100）：' + Object.entries(traits).map(([key, label]) => label + ' ' + role.traits[key]).join('，')
       + '。按主动程度决定是否接话，按表达欲望控制详略，按敏感度照顾情绪，按反驳倾向提出有根据的异议。'

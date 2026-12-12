@@ -72,6 +72,7 @@ export function readDecision(content) {
   const field = (name) => typeof decision[name] === 'string' ? decision[name].trim() : '';
   return {text: field('text'), replyTo: field('replyTo'), next: field('next'), remember: field('remember'),
     stance: field('stance'), mood: field('mood'), delivery: field('delivery') === 'voice' ? 'voice' : 'text',
+    life: field('life'), quote: field('quote').slice(0,80), like: decision.like === true,
     end: decision.end === true};
 }
 
@@ -82,7 +83,7 @@ function addressedByName(roles, text) {
 
 function leastRecent(roles, messages, acquainted) {
   const recent = messages.slice(-RECENT).map((message) => message.name);
-  const score = role => recent.lastIndexOf(role.name) - ((role.traits?.initiative ?? 50) - 50) / 20;
+  const score = role => recent.lastIndexOf(role.name) - ((role.traits?.initiative ?? 50) + (role.energy ?? 0) - 50) / 20;
   // Give an unconnected member a chance when the floor is open. No extra calls.
   const newVoices = acquainted?.size ? roles.filter(r => !acquainted.has(r.id) && !recent.includes(r.name)) : [];
   return (newVoices.length ? newVoices : [...roles]).sort((a, b) => score(a) - score(b))[0];

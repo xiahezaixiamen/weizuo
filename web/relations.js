@@ -19,10 +19,21 @@ export function relationships(room, speaker) {
   return [...pairs.values()].map(describe).sort((a, b) => b.last - a.last);
 }
 
+// Once a full window exists, ignore a single borderline reversal. A second
+// consistent window confirms it. Both the notices and the graph use this rule.
+function stableState(events, end) {
+  const state = classify(windowAt(events, end));
+  if (end <= windowSize) return state;
+  const prev = classify(windowAt(events,end-1));
+  if (prev.label === state.label || prev.kind === 'neutral' || state.kind !== 'neutral') return state;
+  const earlier = classify(windowAt(events,end-2));
+  return earlier.label === prev.label ? {...state, label:prev.label, kind:prev.kind} : state;
+}
+
 function describe(pair) {
   const events = pair.events.sort((a, b) => timeOf(a) - timeOf(b));
   const recent = events.slice(-windowSize);
-  return {...pair, recent, ...classify(recent), last: timeOf(events.at(-1))};
+  return {...pair, recent, ...stableState(events,events.length), last: timeOf(events.at(-1))};
 }
 
 function classify(recent) {
@@ -54,11 +65,10 @@ export function relationshipHistory(pairs, include) {
       const fact = events[i];
       if (include && !include(fact)) continue;
       // A change in this chat may follow an interaction in a different chat.
-      const from = i ? classify(windowAt(events, i)).label : '';
-      const recent = windowAt(events, i + 1);
-      const state = classify(recent);
+      const from = i ? stableState(events, i).label : '';
+      const state = stableState(events, i + 1);
       if (state.label === from) continue;
-      changes.push({key, a, b, from, ...state, count: recent.length, fact, time: timeOf(fact)});
+      changes.push({key, a, b, from, ...state, count: Math.min(i+1,windowSize), fact, time: timeOf(fact)});
     }
   }
   return changes.reverse().sort((a, b) => b.time - a.time);
