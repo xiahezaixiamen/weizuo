@@ -1,8 +1,9 @@
 import {fact, modes, newRoom, read, historyKey, revise, stances, traits} from './library.js';
 import {editSound, soundValues} from './voice.js?v=20261212-meter';
+import {editPortrait, portraitValues} from './portraits.js';
 
 const $ = id => document.getElementById(id);
-let ctx, el, editingRoom, editingFact, tone;
+let ctx, el, editingRoom, editingFact;
 let scope = 'room';
 const presets = {
   日常客厅: ['natural', '轻松聊天，先接住当下的感受。', ['tang', 'yu', 'he']],
@@ -29,7 +30,7 @@ function checkList(id, people, selected) {
     box.type = 'checkbox';
     box.value = role.id;
     box.checked = selected.includes(role.id);
-    label.append(ctx.avatar(role.name, role.tone), el('span', '', role.name), box);
+    label.append(ctx.avatar(role), el('span', '', role.name), box);
     label.title = role.title;
     return label;
   }));
@@ -168,7 +169,7 @@ function drawGraph(roles, events) {
     node.setAttribute('aria-pressed', String(filter.value === r.id));
     node.style.left = (x / 3.6) + '%';
     node.style.top = (y / 2.4) + '%';
-    node.append(ctx.avatar(r.name, r.tone), el('span', '', r.name));
+    node.append(ctx.avatar(r), el('span', '', r.name));
     node.title = r.name;
     root.append(node);
   }
@@ -283,19 +284,7 @@ export function roleControls(role) {
   $('role-extra').open = false;
   $('export-card').hidden = !role;
   $('nickname').value = role?.nickname ?? '';
-  tone = role?.tone ?? ctx.tones[ctx.state().roles.length % ctx.tones.length];
-  const refresh = () => $('portrait-options').replaceChildren(...ctx.tones.map((t, i) => {
-    const option = button('', () => {
-      tone = t;
-      $('profile-avatar').replaceChildren(ctx.avatar('', tone));
-      refresh();
-    });
-    option.setAttribute('aria-label', '形象 ' + (i + 1));
-    option.setAttribute('aria-pressed', String(t === tone));
-    option.append(ctx.avatar('', t));
-    return option;
-  }));
-  refresh();
+  editPortrait(ctx, role);
   $('traits').replaceChildren(...Object.entries(traits).map(([key, title]) => {
     const label = el('label', '', title);
     const slider = el('input');
@@ -311,7 +300,7 @@ export function roleControls(role) {
 }
 
 export function roleValues() {
-  return {tone, nickname: $('nickname').value.trim(), ...soundValues(),
+  return {...portraitValues(), nickname: $('nickname').value.trim(), ...soundValues(),
     traits: Object.fromEntries(Object.keys(traits).map(k => [k, Number($('trait-' + k).value)]))};
 }
 

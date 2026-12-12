@@ -8,9 +8,9 @@
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./style.css?v=20261212-spaces">
-<link rel="stylesheet" href="./studio.css?v=20261212-voice">
-<link rel="stylesheet" href="./usage.css?v=20261212-meter">
+<link rel="stylesheet" href="./style.css?v=20261212-portraits">
+<link rel="stylesheet" href="./studio.css?v=20261212-portraits">
+<link rel="stylesheet" href="./usage.css?v=20261212-portraits">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -116,7 +116,7 @@
 </dialog>
 <dialog id="backup" aria-labelledby="backup-title">
   <div class="dialoghead"><h2 id="backup-title">备份与恢复</h2><button type="button" class="icon close" aria-label="关闭备份">×</button></div>
-  <p class="detail">备份包含聊天、角色、群规、记忆和关系。不会导出密钥、日志或临时附件。文件为明文，请妥善保管。</p>
+  <p class="detail">备份包含聊天、角色和头像、群规、记忆和关系。不会导出密钥、日志或临时附件。文件为明文，请妥善保管。</p>
   <div class="archive-tools"><button id="export-all" class="primary">导出全部</button><button id="export-room">导出当前房间</button><button id="import-file">导入文件</button><input type="file" id="file-in" accept=".json" hidden></div>
   <p class="detail">支持导入备份、单个房间和角色卡。在角色设置中可以单独导出角色卡。</p>
   <label class="check"><input type="checkbox" id="auto-backup">自动保存最近 3 份本机快照</label>
@@ -177,11 +177,22 @@
 </dialog>
 <dialog id="profile" aria-labelledby="profile-title">
   <form id="role-form">
-    <div class="dialoghead"><span id="profile-avatar"></span><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
+    <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
+    <div class="portrait-editor">
+      <button id="profile-avatar" class="icon" type="button" aria-label="更换角色头像" title="选择头像图片"></button>
+      <div class="portrait-actions">
+        <button id="pick-portrait" type="button"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#edit"/></svg><span>上传头像</span></button>
+        <button id="remove-portrait" type="button" hidden>移除图片</button>
+        <small>JPG、PNG、WebP · 10 MB 以内</small>
+      </div>
+      <div id="portrait-options" role="group" aria-label="选择内置头像"></div>
+      <input id="portrait-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <p id="portrait-error" class="form-error" role="alert"></p>
+    </div>
     <div class="fields"><label>姓名<input id="role-name" maxlength="12" required></label><label>身份<input id="role-title" maxlength="24" required></label></div>
-    <details class="role-extra" id="role-extra"><summary>形象、性格与声音</summary>
+    <details class="role-extra" id="role-extra"><summary>称呼、性格与声音</summary>
       <label for="nickname">如何称呼我</label><input id="nickname" maxlength="32" placeholder="按聊天习惯称呼">
-      <div id="portrait-options" aria-label="选择形象"></div><div id="traits"></div>
+      <div id="traits"></div>
       <div class="fields">
         <label>发言方式<select id="voice-mode"><option value="auto">角色自主选择</option><option value="text">只发文字</option><option value="voice">只发语音</option></select></label>
         <label id="local-voice-label">本机音色<select id="voice-name"></select></label>
@@ -198,7 +209,7 @@
     <p class="detail">写下说话风格和相处习惯。另起一行写「回复延迟：1.2–3.5 秒」可设置发言前的等待时间。</p>
     <label for="memory">长期记忆 · Markdown</label>
     <textarea id="memory" rows="3" maxlength="4000" placeholder="写下希望这位成员记住的事…"></textarea>
-    <p class="detail">仅本房间中的这位成员可读取。人设、性格和声音则在各房间共享。</p>
+    <p class="detail">仅本房间中的这位成员可读取。头像、人设、性格和声音在各房间共享。导出角色卡会包含已保存的头像。</p>
     <label for="auto-notes">这位成员的本会话摘记</label>
     <textarea id="auto-notes" rows="3" maxlength="1200" placeholder="摘记会出现在这里，可修改或清空后保存。"></textarea>
     <label class="check"><input type="checkbox" id="auto-remember" checked> 从我的群消息中自动摘录偏好和约定</label>
@@ -206,6 +217,13 @@
     <div id="role-error" class="form-error" role="alert"></div>
     <div class="dialog-actions"><button id="export-card" type="button">导出角色卡</button><button type="submit" class="primary">保存角色</button></div>
   </form>
+</dialog>
+<dialog id="crop-dialog" aria-labelledby="crop-title">
+  <div class="dialoghead"><h2 id="crop-title">调整头像</h2><button class="icon close" type="button" aria-label="取消裁剪">×</button></div>
+  <canvas id="crop-preview" width="192" height="192" tabindex="0" aria-label="头像预览，可拖动或使用方向键调整位置" aria-describedby="crop-hint"></canvas>
+  <p class="detail" id="crop-hint">拖动图片调整位置，或使用方向键微调</p>
+  <label for="crop-zoom">缩放<input type="range" id="crop-zoom" min="100" max="400" value="100"></label>
+  <div class="dialog-actions"><button type="button" id="crop-reset">重置</button><button type="button" id="crop-apply" class="primary">使用头像</button></div>
 </dialog>
 <dialog id="usage-dialog" aria-labelledby="usage-title">
   <div class="dialoghead"><h2 id="usage-title">用量与费用</h2><button class="icon close" aria-label="关闭用量">×</button></div>
@@ -269,5 +287,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-meter"></script>
+<script type="module" src="./app.js?v=20261212-portraits"></script>
 </body></html>

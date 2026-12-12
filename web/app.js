@@ -1,10 +1,10 @@
-import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech} from './usage.js';
+import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech} from './usage.js?v=20261212-portraits';
 import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-meter';
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261212-meter';
 import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-meter';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, visibleHistory, personaDetails, moods} from './library.js';
-import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js?v=20261212-meter';
-import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-meter';
+import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js?v=20261212-portraits';
+import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-portraits';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-meter';
 
 const $ = (id) => document.getElementById(id);
@@ -74,12 +74,44 @@ function graphic(id, file = 'icons') {
   return node;
 }
 
-function avatar(name, tone) {
+function avatar({name = '', tone, photo}) {
   const known = tones.includes(tone);
   const node = element('span', 'avatar ' + (known ? tone : 'me'));
   node.setAttribute('aria-hidden', 'true');
-  node.append(known ? graphic(tone, 'room') : name === '我' ? graphic('user') : Array.from(name)[0]);
+  const fallback = () => node.replaceChildren(known ? graphic(tone, 'room') : !name || name === '我' ? graphic('user') : Array.from(name)[0]);
+  if (typeof photo === 'string' && photo.startsWith('data:image/jpeg;base64,')) {
+    const img = element('img');
+    img.alt = '';
+    img.onerror = fallback;
+    img.src = photo;
+    node.append(img);
+  } else fallback();
   return node;
+}
+
+// Old histories predate stable IDs. Only look up those names in the current room.
+function speaker({name, roleId}) {
+  if (name === '我') return;
+  return roleId ? roster.find(r => r.id === roleId) : roles.find(r => r.name === name);
+}
+
+function messageAvatar(message) {
+  const role = speaker(message);
+  if (!role || !room.members.includes(role.id)) return avatar(role ?? message);
+  const button = element('button', 'portrait-link');
+  button.title = '编辑' + role.name + '的头像与设定';
+  button.setAttribute('aria-label', button.title);
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.onclick = () => openRole(role);
+  button.append(avatar(role));
+  return button;
+}
+
+function refreshMessageAvatars() {
+  const items = $('messages').children;
+  messages.forEach((message, i) => {
+    if (message.name !== '我') items[i].firstElementChild.replaceWith(messageAvatar(message));
+  });
 }
 
 function renderMembers() {
@@ -87,7 +119,7 @@ function renderMembers() {
     const button = element('button', 'member');
     const label = element('span', 'member-label', role.name);
     label.append(element('small', '', role.title));
-    button.append(avatar(role.name, role.tone), label, graphic('edit'));
+    button.append(avatar(role), label, graphic('edit'));
     button.title = '编辑' + role.name + '的角色设定和记忆';
     button.addEventListener('click', () => openRole(role));
     return button;
@@ -129,10 +161,12 @@ function saveConversations(items, selected, spaces = rooms, people = roster, ext
 }
 
 function updateRoom(updated, writes = [], people = roster) {
+  const refreshPortraits = people !== roster || updated.members.join() !== room.members.join();
   const spaces = rooms.map(r => r.id === updated.id ? updated : r);
   saveConversations(conversations, selectedChat, spaces, people, writes);
   if (writes.some(([key]) => key === notebookKey(selectedChat))) notebooks = read(notebookKey(selectedChat), {});
   renderMembers();
+  if (refreshPortraits) refreshMessageAvatars();
   renderStudio();
   updateControls();
   scheduleBackup();
@@ -175,7 +209,7 @@ function showConversation(history) {
   $('empty').hidden = Boolean(messages.length);
   messages.forEach(showMessage);
   loadLog(selectedChat);
-  loadUsage(selectedChat, messages, avatar);
+  loadUsage(selectedChat, messages, entry => avatar(speaker(entry) ?? entry));
   setPersonalChat(selectedChat);
   scrollDown();
 }
@@ -286,7 +320,7 @@ function showMessage(message, index = messages.length - 1) {
   copy.append(header);
   copy.append(!isMe && message.delivery === 'voice' ? voiceBubble(message) : element('div', 'bubble', message.text));
   item.tabIndex = -1;
-  item.append(avatar(message.name, message.tone), copy);
+  item.append(messageAvatar(message), copy);
   $('messages').append(item);
   lastPost.set(message.name, item);
 }
@@ -437,7 +471,6 @@ async function testKey() {
 
 function openRole(role) {
   editing = role;
-  $('profile-avatar').replaceChildren(...(role ? [avatar(role.name, role.tone)] : []));
   $('profile-title').textContent = role ? role.name + ' · 角色设定' : '添加角色';
   $('role-name').value = role?.name ?? '';
   $('role-title').value = role?.title ?? '';
@@ -450,6 +483,7 @@ function openRole(role) {
   $('role-error').textContent = '';
   sidebar(false);
   $('profile').showModal();
+  $('profile').scrollTop = 0;
 }
 
 function saveRole(event) {
@@ -490,7 +524,8 @@ function saveRole(event) {
     }
     updateRoom(updated, writes, next);
   } catch {
-    $('role-error').textContent = '浏览器无法保存角色。';
+    $('role-error').textContent = '无法保存角色，请检查浏览器存储空间。';
+    $('role-error').scrollIntoView({block:'center'});
     return;
   }
   $('profile').close();
@@ -503,7 +538,7 @@ function showMentions(open) {
   if (!open) return;
   box.replaceChildren(...roles.map((role) => {
     const button = element('button');
-    button.append(avatar(role.name, role.tone), '@' + role.name, element('small', '', role.title));
+    button.append(avatar(role), '@' + role.name, element('small', '', role.title));
     button.type = 'button';
     button.addEventListener('click', () => {
       const start = draft.selectionStart;
@@ -542,7 +577,7 @@ function openContinuousDiscussion() {
     const input = element('input');
     input.type = 'checkbox';
     input.value = role.id;
-    label.append(avatar(role.name, role.tone), role.name, input);
+    label.append(avatar(role), role.name, input);
     return label;
   }));
   $('continuous-dialog').showModal();

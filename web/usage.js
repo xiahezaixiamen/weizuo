@@ -186,7 +186,7 @@ function renderDetails() {
     const fill = el('i');
     fill.style.width = (s.total ? (totals.total ?? 0)/s.total*100 : 0) + '%';
     bar.append(fill);
-    row.append(avatar(name,list[0].tone), caption, bar, el('span','actor-tokens',number(totals.total)), el('strong','actor-price',price(totals)));
+    row.append(avatar({name, tone:list[0].tone, roleId:list[0].roleId}), caption, bar, el('span','actor-tokens',number(totals.total)), el('strong','actor-price',price(totals)));
     return row;
   }));
   $('usage-actor-block').hidden = !people.length;

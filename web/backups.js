@@ -7,9 +7,9 @@ const status = text => $('backup-status').textContent = text;
 const pack = (kind, contents) => ({app: 'weizuo', version, kind, time: Date.now(), ...contents});
 
 function publicRole(role) {
-  const {id, name, title, tone, persona, nickname, voice, mood, cloudVoice, voiceRate, voiceMode} = role;
+  const {id, name, title, tone, photo, persona, nickname, voice, mood, cloudVoice, voiceRate, voiceMode} = role;
   const sliders = role.traits && Object.fromEntries(Object.keys(traits).map(k => [k, role.traits[k]]));
-  return {id, name, title, tone, persona, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
+  return {id, name, title, tone, photo, persona, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
 }
 
 // Build exports from an explicit allowlist. Never walk the origin's storage.
@@ -75,6 +75,8 @@ function checkRole(role) {
   ensure(validId(role.id) && string(role.name, 12) && role.name && !/[\s@＠]/u.test(role.name)
     && !['我', '全体'].includes(role.name) && string(role.title, 24) && role.title
     && ctx.tones.includes(role.tone) && string(role.persona, 24000) && role.persona);
+  if (role.photo !== undefined) ensure(string(role.photo, 80000) &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(role.photo));
   ensure(string(role.nickname ?? '', 32) && string(role.voice ?? '', 500)
     && (!role.mood || moods.includes(role.mood) || role.mood === '自动'));
   ensure(['stella', 'tide'].includes(role.cloudVoice ?? 'stella') && ['auto', 'text', 'voice'].includes(role.voiceMode ?? 'auto')
