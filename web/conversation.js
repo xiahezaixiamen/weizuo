@@ -25,7 +25,7 @@ function excerpt(text, keywords) {
 }
 
 export function historyFor(messages, topic) {
-  const recent = messages.slice(-RECENT).map(({name, text, replyTo}) => ({name, text, replyTo}));
+  const recent = messages.slice(-RECENT).map(({name, text, replyTo, delivery}) => ({name, text, replyTo, delivery}));
   const older = messages.slice(0, -RECENT);
   if (!older.length) return {recent, summary: []};
 
@@ -71,7 +71,7 @@ export function readDecision(content) {
   if (typeof decision.text !== 'string') throw new Error('未收到有效的发言内容。');
   const field = (name) => typeof decision[name] === 'string' ? decision[name].trim() : '';
   return {text: field('text'), replyTo: field('replyTo'), next: field('next'), remember: field('remember'),
-    stance: field('stance'), mood: field('mood')};
+    stance: field('stance'), mood: field('mood'), delivery: field('delivery') === 'voice' ? 'voice' : 'text'};
 }
 
 function addressedByName(roles, text) {

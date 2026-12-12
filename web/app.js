@@ -1,10 +1,10 @@
-import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-chat';
+import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-voice';
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261210-attachments';
-import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-spaces';
-import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, visibleHistory, personaDetails} from './library.js';
-import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js';
-import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js';
-import {initVoice, quiet, narrate, leaveVoice} from './voice.js';
+import {appendNote, historyFor, readDecision, runChat} from './conversation.js?v=20261212-voice';
+import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, visibleHistory, personaDetails, moods} from './library.js';
+import {initStudio, renderStudio, roleControls, roleValues, pinMessage} from './studio.js?v=20261212-voice';
+import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261212-voice';
+import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-voice';
 
 const $ = (id) => document.getElementById(id);
 const storage = {roles: 'weizuo.roles', chats: 'weizuo.conversations', key: 'weizuo.key', model: 'weizuo.model'};
@@ -281,16 +281,20 @@ function showMessage(message, index = messages.length - 1) {
   pin.onclick = () => pinMessage(message, index);
   header.append(pin);
   copy.append(header);
-  copy.append(element('div', 'bubble', message.text));
+  copy.append(!isMe && message.delivery === 'voice' ? voiceBubble(message) : element('div', 'bubble', message.text));
   item.tabIndex = -1;
   item.append(avatar(message.name, message.tone), copy);
   $('messages').append(item);
   lastPost.set(message.name, item);
 }
 
-function record(sender, text, replyTo) {
+function record(sender, text, replyTo, decision) {
   const follow = sender.name === '我' || atBottom();
   const message = {name: sender.name, roleId: sender.id, tone: sender.tone, text, replyTo, time: Date.now()};
+  if (decision && (sender.voiceMode === 'voice' || (sender.voiceMode !== 'text' && decision.delivery === 'voice'))) {
+    message.delivery = 'voice';
+    message.mood = moods.includes(decision.mood) ? decision.mood : '自然';
+  }
   messages.push(message);
   $('empty').hidden = true;
   showMessage(message);
@@ -398,6 +402,10 @@ async function request(path, token, signal, body) {
     throw new Error('无法连接 DeepSeek，请检查网络。');
   }
   if (!response.ok) throw new Error(errors[response.status] || 'DeepSeek 返回 HTTP ' + response.status + '。');
+  if (path === '/v1/tools/tts') {
+    if (!response.headers.get('content-type')?.startsWith('audio/')) throw new Error('未收到语音文件。');
+    return response.blob();
+  }
   return response.json();
 }
 
@@ -579,7 +587,7 @@ function waitForReply(milliseconds, signal) {
   });
 }
 
-async function publishReply(role, text, target, delay, turn) {
+async function publishReply(role, decision, target, delay, turn) {
   const signal = turn.controller.signal;
   const min = Number(delay?.[1]);
   const max = Number(delay?.[2]);
@@ -587,7 +595,7 @@ async function publishReply(role, text, target, delay, turn) {
   await waitForReply((from + Math.random() * (to - from)) * 1000, signal);
 
   signal.throwIfAborted();
-  return record(role, text, target.name);
+  return record(role, decision.text, target.name, decision);
 }
 
 function chatTask({mandatory, peers, discuss}) {
@@ -618,7 +626,11 @@ async function speak(role, target, turn, options) {
     '你的长期记忆：' + (room.privateNotes[role.id] || '暂无'),
     memories.length && '本房间的相关记忆（仅供参考，区分你的看法与用户事实，尊重最新更正）：' + JSON.stringify(memories),
     notes && '你在本会话的个人摘记（仅作参考，新的说法优先）：' + JSON.stringify(notes),
-    '只输出一个 JSON 对象，格式为 {"text":"你的发言正文","replyTo":"我","next":"","remember":"","stance":"交流","mood":"自然"}。不要输出代码块、分析或扮演他人。',
+    '只输出一个 JSON 对象，格式为 {"text":"你的发言正文","delivery":"text","replyTo":"我","next":"","remember":"","stance":"交流","mood":"自然"}。不要输出代码块、分析或扮演他人。',
+    '每条发言都由你根据自己的性格、当下语境和用户意愿选择形式。delivery 填 voice 发送语音，填 text 发送文字。优先尊重用户想听语音或只看文字的要求。安慰、祝贺、打趣等适合用语气表达时可以发一段简短语音，清单、链接、代码和较长解释适合文字。两种形式都要在 text 写完整原话，不加“[语音]”等标记。',
+    role.voiceMode === 'text' ? '用户已指定你只发文字，本次 delivery 必须填 text。' :
+      role.voiceMode === 'voice' ? '用户已指定你只发语音，本次 delivery 必须填 voice。用简洁、适合直接朗读的口语。' :
+      inVoiceRoom() ? '现在在语音房间，适合口头表达时优先发语音，仍可选择文字。' : '现在在普通群聊，语音由用户点开收听。',
     'stance 是你对回应对象这句话的态度，从认同、补充、质疑、修正、交流里选一个。mood 描述说话语气，可选自然、轻快、温柔、沉稳。',
     book?.enabled === false ? 'remember 必须为空字符串。' :
       '仅当本轮用户消息有值得你长期记住的明确偏好、约定或决定，remember 才摘录其中一段连续原话（最多120字）。不摘录隐私、猜测、问题、他人发言或附件，其余情况填空字符串。',
@@ -676,9 +688,10 @@ async function speak(role, target, turn, options) {
       return decision;
     }
     const recipient = !continuous && recent.findLast((item) => item.name === decision.replyTo && item.name !== role.name);
-    const message = await publishReply(role, decision.text, recipient || target, role.persona.match(replyDelayLine), turn);
+    const message = await publishReply(role, decision, recipient || target, role.persona.match(replyDelayLine), turn);
     call.reply = message.text;
-    narrate(role, message.text, decision.mood);
+    call.delivery = message.delivery ?? 'text';
+    narrate(role, message, decision.mood);
     const source = {chat: selectedChat, index: messages.length - 1};
     const other = roles.find(r => r.name === message.replyTo);
     const relation = relationOf(room, role, other, message, decision.stance, source);
@@ -941,7 +954,13 @@ const context = {
 };
 initStudio(context);
 initBackups(context);
-initVoice({draft, report, interrupt: () => active?.controller.abort()});
+initVoice({draft, element, graphic, atBottom, scrollDown, messages: () => messages, findRole: id => roster.find(r => r.id === id),
+  synthesize: (text, voiceId, signal) => {
+    if (!key) throw new Error('请先配置 DeepSeek 密钥。');
+    return request('/v1/tools/tts', key, AbortSignal.any([signal, AbortSignal.timeout(45000)]),
+      {text, voice_id: voiceId, format: 'wav', filter_markdown: true});
+  },
+  interrupt: () => active?.controller.abort()});
 $('export-card').onclick = () => editing && exportCard(editing);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {

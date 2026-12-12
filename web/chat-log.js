@@ -40,7 +40,7 @@ function showCall(call, openIds) {
     body.append(dom('small', '接口未返回思考内容。'));
   }
   if (call.reply) {
-    body.append(dom('h3', '最终回复'), dom('p', call.reply, 'log-text'));
+    body.append(dom('h3', call.delivery === 'voice' ? '最终回复 · 语音原文' : '最终回复'), dom('p', call.reply, 'log-text'));
   }
   const context = call.input.map(({role, content}) => (role === 'system' ? '角色设定与记忆' : '群聊上下文') + '\n' + content).join('\n\n');
   body.append(section('发送给模型的内容', dom('pre', context), call.id + '-input', openIds));

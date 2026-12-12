@@ -1,10 +1,12 @@
 """End-to-end room, memory, backup and local voice checks with synthetic data."""
 from functools import partial
 from http.server import ThreadingHTTPServer
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import wave
 
 from playwright.sync_api import sync_playwright, expect
 from group_chat import QuietHandler
@@ -19,7 +21,7 @@ def check(browser, url, folder):
         role.update(persona="虚构测试角色", memory="旧版手写记忆" if role["id"] == "tang" else "")
     p.add_init_script("if (!localStorage.getItem('weizuo.roles')) "
                       "localStorage.setItem('weizuo.roles', JSON.stringify(" + json.dumps(people) + "));")
-    errors, requests, replies = [], [], []
+    errors, requests, replies, tts = [], [], [], []
     p.on("pageerror", lambda error: errors.append(str(error)))
     p.on("dialog", lambda d: d.accept())
     p.add_init_script("""
@@ -30,8 +32,12 @@ def check(browser, url, folder):
         Object.defineProperty(window, 'speechSynthesis', {value: {
             getVoices: () => [{lang:'zh-CN', name:'本机测试', voiceURI:'test', localService:true},
                               {lang:'zh-CN', name:'外部测试', voiceURI:'external', localService:false}],
-            speak: s => {window.spoken.push([s.text, s.voice.voiceURI, s.pitch]); queueMicrotask(()=>s.onend());},
-            cancel: () => {}
+            speak: s => {
+                window.spoken.push([s.text, s.voice.voiceURI, s.pitch, s.rate]);
+                if (window.hold) window.held = s;
+                else queueMicrotask(()=>s.onend());
+            },
+            cancel: () => {window.cancelled = true;}
         }});
         window.SpeechRecognition = class {
             start(){this.onresult({results:[[{transcript:'听写测试'}]]}); this.onend();}
@@ -46,6 +52,15 @@ def check(browser, url, folder):
     """)
 
     def mock(route):
+        if route.request.url.endswith("/v1/tools/tts"):
+            tts.append(route.request.post_data_json)
+            if len(tts) == 2:
+                return route.fulfill(status=402, body="test")
+            audio = BytesIO()
+            with wave.open(audio, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(bytes(4800))
+            return route.fulfill(content_type="audio/wav", body=audio.getvalue())
         requests.append(route.request.post_data_json["messages"])
         assert replies
         route.fulfill(json={"choices": [{"message": {"content": json.dumps(replies.pop(0), ensure_ascii=False)}}]})
@@ -98,19 +113,26 @@ def check(browser, url, folder):
     loc("#voice-name").select_option("test")
     expect(loc("#voice-name")).not_to_contain_text("外部测试")
     loc("#voice-mood").select_option("轻快")
+    loc("#voice-rate").select_option("1.25")
+    expect(loc("#voice-mode")).to_have_value("auto")
     click("#try-voice")
-    assert p.evaluate("spoken[0][1] === 'test' && spoken[0][2] > 1")
+    assert p.evaluate("spoken[0][1] === 'test' && spoken[0][2] > 1 && spoken[0][3] > 1.25")
     click("#role-form .primary")
     click("#voice")
     click("#join-voice")
     click("#dictate")
     expect(loc("#draft")).to_have_value("听写测试")
     assert not requests
-    send("@阿棠 @林序 我喜欢清茶", {"text": "好呀", "remember": "我喜欢清茶"},
-         {"text": "我有另一个建议", "replyTo": "阿棠", "stance": "补充"})
+    send("@阿棠 @林序 我喜欢清茶", {"text": "好呀", "remember": "我喜欢清茶", "delivery": "voice"},
+         {"text": "我有另一个建议", "replyTo": "阿棠", "stance": "补充", "delivery": "text"})
     assert "仅限旧房间" in str(requests[-2]) and "小测试" in str(requests[-2])
     assert "仅限旧房间" not in str(requests[-1])
-    assert p.evaluate("spoken.slice(1).map(s=>s[0])") == ["好呀", "我有另一个建议"]
+    assert '"delivery":"voice"' in requests[-1][1]["content"] and "好呀" in requests[-1][1]["content"]
+    assert p.evaluate("spoken.slice(1).map(s=>s[0])") == ["好呀"]
+    expect(loc(".voice-words")).to_be_hidden()
+    click(".voice-toggle")
+    expect(loc(".voice-words")).to_have_text("好呀")
+    expect(loc(".voice-words")).to_be_visible()
     click("#hangup")
     library("relation")
     expect(loc("#network line")).to_have_count(1)
@@ -165,7 +187,20 @@ def check(browser, url, folder):
     click("#room-form .primary")
     expect(loc("#room-name")).to_have_text("自习室")
     expect(loc("#messages")).to_be_empty()
-    send("@阿棠 说说今天的计划", {"text": "一起学习吧"})
+    count = p.evaluate("spoken.length")
+    send("@阿棠 说说今天的计划", {"text": "一起学习吧", "delivery": "voice", "mood": "温柔"})
+    assert p.evaluate("spoken.length") == count and not tts
+    p.evaluate("window.hold = true")
+    click(".voice-play")
+    expect(loc(".voice-play")).to_have_attribute("aria-pressed", "true")
+    click(".voice-play")
+    assert p.evaluate("window.cancelled")
+    p.evaluate("() => { window.hold = false; window.held.onend(); }")
+    expect(loc(".voice-play")).to_have_attribute("aria-pressed", "false")
+    click("#voice")
+    loc("#show-transcripts").check()
+    click("#save-voice")
+    expect(loc(".voice-words")).to_be_visible()
     assert "学习目标" in str(requests[-1])
     assert all(x not in str(requests[-1]) for x in ["群里约好周五集合", "仅限旧房间", "仅供临时参考", "只想告诉林序"])
     click("#members button:first-child")
@@ -178,6 +213,7 @@ def check(browser, url, folder):
     single, data = export("#export-room", "single.json")
     assert len(data["rooms"]) == 1 and "仅限旧房间" not in str(data)
     assert len(data["roles"]) == 3
+    assert data["rooms"][0]["chats"][0]["messages"][-1]["mood"] == "温柔"
     damaged = folder / "broken.json"
     damaged.write_text('{"app":"weizuo","version":1,"roles":[]}', encoding="utf-8")
     loc("#file-in").set_input_files(str(damaged))
@@ -205,6 +241,43 @@ def check(browser, url, folder):
     upload(single)
     expect(loc("#room-name")).to_have_text("自习室2")
     expect(loc("#messages")).to_contain_text("一起学习吧")
+    expect(loc(".voice-words")).to_be_visible()
+    click(".voice-play")
+    assert p.evaluate("spoken.at(-1)[0]") == "一起学习吧"
+    click("#voice")
+    loc("#voice-engine").select_option("deepseek")
+    expect(loc("#voice-support")).to_contain_text("按量另计费")
+    click("#save-voice")
+    click("#members button:first-child")
+    click("#role-extra summary")
+    loc("#cloud-voice").select_option("tide")
+    loc("#voice-mode").select_option("text")
+    click("#role-form .primary")
+    assert not tts
+    click(".voice-play")
+    expect(loc(".voice-play")).to_have_attribute("aria-pressed", "false")
+    expect(loc(".voice-hint")).to_be_empty()
+    click(".voice-play")
+    expect(loc(".voice-play")).to_have_attribute("aria-pressed", "false")
+    assert tts == [{"text": "一起学习吧", "voice_id": "tide", "format": "wav", "filter_markdown": True}]
+    send("@阿棠 现在呢", {"text": "文字优先", "delivery": "voice"})
+    expect(loc(".voice-message")).to_have_count(1)
+    click("#members button:first-child")
+    click("#role-extra summary")
+    loc("#voice-mode").select_option("voice")
+    click("#role-form .primary")
+    send("@阿棠 然后呢", {"text": "语音优先", "delivery": "text"})
+    expect(loc(".voice-message")).to_have_count(2)
+    click("#messages article:last-child .voice-play")
+    expect(loc(".voice-hint").last).to_contain_text("余额不足")
+    expect(loc(".voice-words").last).to_be_visible()
+    click("#voice")
+    loc("#voice-engine").select_option("local")
+    loc("#read-text").check()
+    click("#join-voice")
+    send("@阿棠 @林序 试读", {"text": "前一句"}, {"text": "后一句", "delivery": "text"})
+    assert p.evaluate("spoken.slice(-2).map(s=>s[0])") == ["前一句", "后一句"]
+    click("#hangup")
     click("#open-backup")
     upload(full)
     expect(loc("#room-name")).to_have_text("日常客厅2")
@@ -228,7 +301,7 @@ def check(browser, url, folder):
     expect(loc("#messages")).to_contain_text("从旧版迁来的消息")
     p.context.set_offline(False)
     assert not errors, errors
-    print("Passed migration, rooms, authorized recall, relations, correction, forgetting, voice, cards, file recovery, snapshots and offline shell.")
+    print("Passed migration, rooms, memory, mixed voice/text, playback, mocked TTS, role overrides, cards, recovery, snapshots and offline shell.")
 
 
 if __name__ == "__main__":

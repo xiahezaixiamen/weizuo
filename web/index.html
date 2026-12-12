@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./style.css?v=20261212-spaces">
-<link rel="stylesheet" href="./studio.css">
+<link rel="stylesheet" href="./studio.css?v=20261212-voice">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -60,7 +60,7 @@
         <button type="button" id="at" aria-label="@ 点名" aria-controls="mentions" aria-expanded="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#at"/></svg><span>点名</span></button>
         <button type="button" id="debate" aria-pressed="false" title="让大家围绕下一条消息多聊几句"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#discuss"/></svg><span>讨论</span></button>
         <button type="button" id="continuous" aria-haspopup="dialog" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#infinity"/></svg><span>持续讨论</span></button>
-        <button type="button" id="voice" aria-haspopup="dialog" aria-label="语音房间" title="语音房间"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#sound"/></svg><span>语音</span></button>
+        <button type="button" id="voice" aria-haspopup="dialog" aria-label="语音设置与语音房间" title="语音设置与语音房间"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#sound"/></svg><span>语音</span></button>
         <button type="button" id="stop" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#stop"/></svg><span>停止生成</span></button>
         <button id="send" type="submit" class="primary" disabled><span>发送</span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#send"/></svg></button>
       </div>
@@ -119,11 +119,19 @@
   <p id="backup-status" role="status"></p>
 </dialog>
 <dialog id="voice-dialog" aria-labelledby="voice-title">
-  <div class="dialoghead"><h2 id="voice-title">语音房间</h2><button class="icon close" aria-label="关闭语音设置">×</button></div>
-  <p class="detail">进入后按顺序朗读新回复。点击成员可设置音色和语气，可以随时打断。只使用设备本地音色。</p>
-  <p class="detail">点击「说话」才会请求麦克风权限。浏览器可能将音频交给其语音识别服务。识别结果先放入输入框，确认发送后才进入群聊。</p>
+  <div class="dialoghead"><h2 id="voice-title">语音设置</h2><button class="icon close" aria-label="关闭语音设置">×</button></div>
+  <p class="detail">角色会自己决定发语音还是文字。普通群聊中点语音条收听，在成员设置里能调整发言方式、音色和语速。</p>
+  <label for="voice-engine">语音合成</label>
+  <select id="voice-engine"><option value="local">本机音色</option><option value="deepseek">DeepSeek 音色 · 按量计费</option></select>
   <p id="voice-support" class="detail"></p>
-  <div class="dialog-actions"><button id="join-voice" class="primary">进入语音房间</button></div>
+  <label class="check"><input type="checkbox" id="show-transcripts">始终显示语音原文</label>
+  <section class="room-audio">
+    <strong>语音房间</strong>
+    <p class="detail">进入后按顺序自动播放新语音。点「说话」才会开麦，浏览器可能使用在线识别服务，听写结果会先放入草稿。</p>
+    <label class="check"><input type="checkbox" id="read-text">也朗读文字消息</label>
+  </section>
+  <p id="voice-error" class="form-error" role="alert"></p>
+  <div class="dialog-actions"><button id="save-voice">保存设置</button><button id="join-voice" class="primary">进入语音房间</button></div>
 </dialog>
 <dialog id="delete-chat-dialog" aria-labelledby="delete-chat-title" aria-describedby="delete-chat-detail">
   <form id="delete-chat-form">
@@ -167,7 +175,14 @@
     <details class="role-extra" id="role-extra"><summary>形象、性格与声音</summary>
       <label for="nickname">如何称呼我</label><input id="nickname" maxlength="32" placeholder="按聊天习惯称呼">
       <div id="portrait-options" aria-label="选择形象"></div><div id="traits"></div>
-      <div class="fields"><label>设备音色<select id="voice-name"></select></label><label>语气<select id="voice-mood"></select></label></div>
+      <div class="fields">
+        <label>发言方式<select id="voice-mode"><option value="auto">角色自主选择</option><option value="text">只发文字</option><option value="voice">只发语音</option></select></label>
+        <label id="local-voice-label">本机音色<select id="voice-name"></select></label>
+        <label id="cloud-voice-label" hidden>DeepSeek 音色<select id="cloud-voice"><option value="stella">海星 · 女声</option><option value="tide">暗潮 · 男声</option></select></label>
+        <label>语气<select id="voice-mood"></select></label>
+        <label>语速<select id="voice-rate"><option value="0.8">0.8 ×</option><option value="0.9">0.9 ×</option><option value="1">正常</option><option value="1.1">1.1 ×</option><option value="1.25">1.25 ×</option><option value="1.5">1.5 ×</option></select></label>
+      </div>
+      <p class="detail" id="sound-note"></p>
       <div class="dialog-actions"><button id="try-voice" type="button">试听</button><button type="button" id="stop-preview">停止试听</button></div>
       <p id="preview-status" class="detail" role="status"></p>
     </details>
@@ -215,5 +230,5 @@
     <div class="dialog-actions"><button id="personal-apply" type="submit" class="primary">保存到本会话</button></div>
   </form>
 </dialog>
-<script type="module" src="./app.js?v=20261212-spaces"></script>
+<script type="module" src="./app.js?v=20261212-voice"></script>
 </body></html>

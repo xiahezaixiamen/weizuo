@@ -7,9 +7,9 @@ const status = text => $('backup-status').textContent = text;
 const pack = (kind, contents) => ({app: 'weizuo', version, kind, time: Date.now(), ...contents});
 
 function publicRole(role) {
-  const {id, name, title, tone, persona, nickname, voice, mood} = role;
+  const {id, name, title, tone, persona, nickname, voice, mood, cloudVoice, voiceRate, voiceMode} = role;
   const sliders = role.traits && Object.fromEntries(Object.keys(traits).map(k => [k, role.traits[k]]));
-  return {id, name, title, tone, persona, nickname, traits: sliders, voice, mood};
+  return {id, name, title, tone, persona, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
 }
 
 // Build exports from an explicit allowlist. Never walk the origin's storage.
@@ -77,6 +77,8 @@ function checkRole(role) {
     && ctx.tones.includes(role.tone) && string(role.persona, 24000) && role.persona);
   ensure(string(role.nickname ?? '', 32) && string(role.voice ?? '', 500)
     && (!role.mood || moods.includes(role.mood) || role.mood === '自动'));
+  ensure(['stella', 'tide'].includes(role.cloudVoice ?? 'stella') && ['auto', 'text', 'voice'].includes(role.voiceMode ?? 'auto')
+    && [0.8, 0.9, 1, 1.1, 1.25, 1.5].includes(role.voiceRate ?? 1));
   if (role.traits) ensure(Object.keys(traits).every(k => Number.isInteger(role.traits[k]) && role.traits[k] >= 0 && role.traits[k] <= 100));
 }
 
@@ -100,6 +102,7 @@ function validate(data) {
         ensure(time(m.time) && string(m.name, 24) && string(m.text, 100000) && string(m.replyTo ?? '', 24));
         // Messages predating room support only have a display name.
         ensure(m.roleId == null || ids.has(m.roleId));
+        ensure(m.delivery == null || m.delivery === 'text' || (m.delivery === 'voice' && m.name !== '我' && moods.includes(m.mood)));
       }
       for (const [id, b] of Object.entries(chat.books)) ensure(ids.has(id) && string(b.text, 1200) && typeof b.enabled === 'boolean');
       const omitted = room.omitted[chat.id] ?? [];
@@ -156,8 +159,9 @@ async function restore(data) {
     for (const chat of item.chats) {
       const chatId = chatIds.get(chat.id);
       added.push({id: chatId, title: chat.title, roomId: id});
-      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo}) => ({
-        name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo
+      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood}) => ({
+        name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo,
+        ...(delivery === 'voice' ? {delivery, mood} : {})
       }));
       const books = Object.fromEntries(Object.entries(chat.books).map(([key, {text, enabled}]) => [mapId(key), {text, enabled}]));
       writes.push([historyKey(chatId), history], [notebookKey(chatId), books]);
