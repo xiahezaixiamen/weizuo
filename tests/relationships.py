@@ -19,6 +19,13 @@ def check(browser, url):
         window.setTimeout = (f, ms, ...args) => timer(f, Math.min(ms, 10), ...args);
         localStorage.setItem('weizuo.key', 'synthetic');
         if (!localStorage.getItem('weizuo.roles')) {
+            // Hold the first room load so a fast click cannot race its initialization.
+            const get = window.fetch;
+            const ready = new Promise(resolve => window.releaseRoom = resolve);
+            window.fetch = async (...args) => {
+                if (String(args[0]).includes('roles.json')) await ready;
+                return get(...args);
+            };
             localStorage.setItem('weizuo.roles', JSON.stringify([
               {id:'pine', name:'松子', title:'摄影师', tone:'peach', persona:'喜欢拍照', memory:'松子独有的备忘'},
               {id:'mist', name:'山岚', title:'设计师', tone:'blue', persona:'习惯画草图', memory:'山岚独有的备忘'}
@@ -35,6 +42,9 @@ def check(browser, url):
     p.route("https://api.deepseek.com/**", respond)
     p.goto(url)
     loc = p.locator
+    expect(loc("#open-library")).to_be_disabled()
+    p.evaluate("window.releaseRoom()")
+    expect(loc("#open-library")).to_be_enabled()
 
     def click(selector):
         loc(selector).click(timeout=4000)

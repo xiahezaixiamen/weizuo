@@ -405,6 +405,7 @@ function updateControls() {
   $('send').querySelector('span').textContent = $('send').title = active ? '插话' : '发送';
   draft.placeholder = active ? '随时插话，大家会接着你说的聊…' : '说点什么，或 @ 点名…';
   $('new-chat').disabled = !selectedChat || changingChat;
+  $('open-library').disabled = !room || changingChat;
   $('continuous').disabled = !selectedChat || roles.length < 2 || !!active || changingChat;
   $('stop').hidden = !active;
   $('stop').querySelector('span').textContent = $('stop').title = active?.continuous ? '停止讨论' : '停止生成';
