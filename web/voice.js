@@ -1,4 +1,4 @@
-import {moods} from './library.js';
+import {moods} from './library.js?v=20261212-pace';
 
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;

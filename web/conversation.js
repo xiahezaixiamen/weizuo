@@ -24,17 +24,27 @@ function excerpt(text, keywords) {
   return (start ? '…' : '') + text.slice(start, start + 158) + (start + 158 < text.length ? '…' : '');
 }
 
+const indexCache = new WeakMap();
+function indexedWords(message) {
+  const old=indexCache.get(message);
+  if (old?.text===message.text) return old.words;
+  const words=Array.from(terms(message.text));
+  indexCache.set(message,{text:message.text,words});
+  return words;
+}
+
 export function historyFor(messages, topic) {
   const recent = messages.slice(-RECENT).map(({name, text, replyTo, delivery}) => ({name, text, replyTo, delivery}));
   const older = messages.slice(0, -RECENT);
   if (!older.length) return {recent, summary: []};
 
   const keywords = terms(topic + ' ' + messages.at(-1).text);
-  const ranked = older.map(({name, text}, index) => {
-    const matches = [...terms(text)].filter((word) => keywords.has(word)).length;
+  const ranked = older.map((message, index) => {
+    const {name,text}=message;
+    const matches = indexedWords(message).filter((word) => keywords.has(word)).length;
     const score = Math.min(8, matches) + (name === '我' ? 2 : 0) + (important.test(text) ? 3 : 0);
-    return {index, score};
-  });
+    return {index, score, relevant:matches > 0 || important.test(text)};
+  }).filter(item => item.relevant);
   const keep = new Set([0, older.length - 1]);
   for (const {index} of ranked.sort((a, b) => b.score - a.score || b.index - a.index)) {
     if (keep.size >= 12) break;

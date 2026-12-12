@@ -1,5 +1,7 @@
 import {readTranscript, selectRows, batches, redact} from './transcript.js';
-import {sections, archiveInput, readResult, estimate, jobId, downloadArchive} from './role-archive.js';
+import {sections, archiveInput, readResult, estimate, jobId, downloadArchive, archiveContext} from './role-archive.js?v=20261212-pace';
+import {requestAllowance, yuan} from './billing.js?v=20261212-pace';
+import {expandProfile} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const dialog = $('chat-import');
@@ -31,7 +33,7 @@ function forget() {
 function updateEntry() {
   $('open-archive').querySelector('span').textContent = changed ?
     (profile ? '档案已应用 · 请保存角色' : '档案待移除 · 请保存角色') :
-    profile ? '查看或追加聊天档案 · 8 份 MD' : '从聊天记录生成档案 · 微信 / QQ';
+    profile ? '查看或追加聊天档案 · 12 份 MD' : '从聊天记录生成档案 · 微信 / QQ';
 }
 
 export function prepareArchive(room, role) {
@@ -96,7 +98,8 @@ async function loadFile(file) {
     }
     $('import-count').textContent = people.length + ' 位发言人 · ' + source.rows.length + ' 条文字' +
       (source.skipped ? ' · 跳过 ' + source.skipped + ' 条无效或非文字消息' : '');
-    show('check',draft ? '核对新增记录' : '核对聊天双方');
+    show('check',draft ? '核对新增记录' : '你想创建哪个角色？');
+    $('import-other').parentElement.firstChild.textContent=draft ? '要更新的角色' : '要创建的角色';
     filter();
   } catch (e) {
     if (task === generation) error(e.message);
@@ -165,11 +168,14 @@ async function recalculate() {
     const saved = savedProgress();
     const resume = saved?.id === id ? saved : null;
     const done = resume?.done ?? 0;
-    plan = {id,done,groups,docs:resume?.docs ?? prior, hashes:selected.map(m => m.hash).join('')};
+    plan = {id,done,groups,docs:resume?.docs ?? prior, hashes:selected.map(m => m.hash).join(''),
+      cost:resume?.cost || 0,unknown:resume?.unknown === true};
+    if (resume?.budget && !$('import-budget').value) $('import-budget').value=resume.budget/1e8;
     const excluded = selection.messages.length - selected.length;
     if (excluded) count.textContent += ' · 排除 ' + excluded + ' 条';
     count.textContent += ' · ' + groups.length + ' 段' + (done ? ' · 已整理 ' + done + ' 段' : '');
     const complete = groups.length === done;
+    if (plan.cost) count.textContent += ' · 已用约 '+yuan(plan.cost);
     $('import-estimate').textContent = complete ? '已暂存完整档案，无需再次调用模型。' :
       estimate(groups.slice(done),plan.docs,model) + ' · ' + model;
     $('import-disclosure').textContent = complete ? '' :
@@ -185,6 +191,8 @@ async function analyze() {
   if (running || !plan) return;
   if (ctx.state().busy) return error('请等当前群聊回复结束后再开始。');
   const job = plan;
+  if (!$('import-budget').reportValidity()) return;
+  job.budget=Number($('import-budget').value)*1e8;
   running = true;
   pause = false;
   $('import-close').disabled = true;
@@ -200,7 +208,8 @@ async function analyze() {
     const save = () => {
       try {
         sessionStorage.setItem(checkpoint, JSON.stringify({
-          id:job.id, done:job.done, docs:job.docs, fileId:source.fileId, excluded
+          id:job.id, done:job.done, docs:job.docs, fileId:source.fileId, excluded,
+          cost:job.cost,unknown:job.unknown,budget:job.budget
         }));
       } catch { throw new Error('本标签页无法暂存进度，请检查浏览器存储空间。'); }
     };
@@ -211,7 +220,13 @@ async function analyze() {
       $('import-pause').hidden = job.done + 1 === job.groups.length;
       $('progress-label').textContent = '正在分析第 ' + (job.done + 1) + ' / ' + job.groups.length + ' 段';
       const input = archiveInput(job.docs,job.groups[job.done]);
-      const docs = await ctx.summarize(input, result => readResult(result,hidden));
+      const cap = requestAllowance(input,ctx.model(),4096);
+      if (job.budget && (job.unknown || cap.cost == null || job.cost+cap.cost>job.budget)) {
+        throw new Error('剩余额度不足以覆盖下一段或费用未知，已暂停。保留进度后可调整预算。');
+      }
+      let docs;
+      try { docs = await ctx.summarize(input, result => readResult(result,hidden),job); }
+      catch (e) { save(); throw e; }
       job.docs = docs;
       job.done++;
       save();
@@ -243,7 +258,7 @@ function selectDocument(key) {
 }
 
 function review() {
-  documents = draft.docs;
+  documents = draft.docs = Object.fromEntries(Object.keys(sections).map(k=>[k,draft.docs[k] ?? '暂无依据']));
   $('archive-summary').textContent = '已整理 ' + (draft.seen.length / 14).toLocaleString('en-US') +
     ' 条消息 · 选择文档直接编辑，应用后请保存角色。';
   selectDocument('SOUL');
@@ -268,7 +283,8 @@ export function initChatImport(context) {
   ctx = context;
   $('open-archive').onclick = () => {
     roleName = '';
-    draft = profile && structuredClone(profile);
+    try { draft = profile && structuredClone(expandProfile(profile)); }
+    catch(e) { $('role-error').textContent=e.message; return; }
     dialog.showModal();
     if (draft) review();
     else choose();
@@ -279,6 +295,8 @@ export function initChatImport(context) {
     resetFile();
     documents = draft = undefined;
     $('archive-text').value = '';
+    $('trial-question').value = $('trial-result').textContent = $('import-budget').value = '';
+    $('try-role').open=false;
   };
   $('choose-transcript').onclick = () => $('transcript').click();
   $('transcript').onchange = e => { if (e.target.files.length) loadFile(e.target.files[0]); };
@@ -305,8 +323,28 @@ export function initChatImport(context) {
     $('archive-length').textContent = e.target.value.length + ' / 2,400';
   };
   $('archive-export').onclick = () => downloadArchive(documents);
+  $('trial-send').onclick = async () => {
+    const question=$('trial-question').value.trim();
+    if (running || !question || !ctx.configured() || ctx.state().busy) return error('请先配置 DeepSeek，等群聊结束后填写试聊内容。');
+    const excerpt=archiveContext({chatProfiles:{trial:draft}},'trial',true,question);
+    const token=generation;
+    const messages=[{role:'system',content:'模拟群聊角色，按以下档案说一两句自然口语。只输出台词。'+excerpt},
+      {role:'user',content:question}];
+    running = true;
+    const controls=['trial-send','archive-use','archive-remove','archive-more','import-close'];
+    for (const id of controls) $(id).disabled=true;
+    $('trial-result').textContent='正在试聊…';
+    try {
+      const result=await ctx.summarize(messages,r=>r.choices?.[0]?.message?.content?.trim(),{preview:true,cost:0});
+      if (token===generation) $('trial-result').textContent=result || '没有收到回复。';
+    } catch(e) { if (token===generation) error(e.message); }
+    finally {
+      running=false;
+      for (const id of controls) $(id).disabled=false;
+    }
+  };
   $('archive-use').onclick = () => apply(draft);
   $('archive-remove').onclick = () => {
-    if (confirm('移除本房间的 8 份档案和导入进度？保存角色后生效，已导出的文件不受影响。')) apply(null);
+    if (confirm('移除本房间的角色档案和导入进度？保存角色后生效，已导出的文件不受影响。')) apply(null);
   };
 }

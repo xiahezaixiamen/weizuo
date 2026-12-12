@@ -1,5 +1,5 @@
 // Room-local, deterministic impressions. Recompute from surviving public events.
-import {fact, stances} from './library.js?v=20261212-life';
+import {fact, stances} from './library.js?v=20261212-pace';
 
 export const origins = ['初次见面','老朋友','青梅竹马','同事','搭档','竞争对手','久别重逢'];
 const seeds = [[0,0,0,0,0],[55,20,16,12,0],[75,25,20,20,0],[30,3,8,4,6],[45,12,17,24,4],[38,0,0,4,35],[50,12,8,8,0]];

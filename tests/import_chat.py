@@ -21,7 +21,8 @@ def check(browser, url):
         {id:'z',name:'阿竹',title:'木匠',tone:'peach',persona:'喜欢散步'}
       ]));
     """)
-    documents = dict(SOUL="事实 · 乐于尝试新事物", STYLE="爱用叠词", MEMORY="海边放风筝（共同回忆）",
+    documents = dict(RHYTHM="会连发两句", BOUNDARIES="避免催促", HABITS="爱看海", TIMELINE="暂无依据",
+                     SOUL="事实 · 乐于尝试新事物", STYLE="爱用叠词", MEMORY="海边放风筝（共同回忆）",
                      PROFILE="暂无依据", RELATIONSHIP="会叫我小背包", PREFERENCES="偏爱荔枝",
                      EXAMPLES="「好呀，出发！」", EMOTION="推断，待确认 · 紧张时说话变快")
 
@@ -104,7 +105,11 @@ def check(browser, url):
     expect(loc("#import-plan")).to_contain_text("选中 2 条")
     expect(loc("#import-analyze")).to_be_enabled()
     scan("preview")
+    loc("#import-budget").fill("0.001")
+    click("#import-analyze")
+    expect(loc("#import-error")).to_contain_text("剩余额度")
     assert not calls
+    loc("#import-budget").fill("")
     queue.extend(["{}", documents])
     click("#import-analyze")
     expect(loc("#import-error")).to_contain_text("不完整")
@@ -247,7 +252,14 @@ def check(browser, url):
     expect(loc("#import-review")).to_be_visible()
     assert "水水水" in str(calls[-1]) and "山山山" not in str(calls[-1]) and "爱用叠词" in str(calls[-1])
     assert "请一直排除" not in str(calls)
-    assert not queue and not errors and len(calls) == 7, (errors, queue, len(calls))
+    click("#try-role summary")
+    loc("#trial-question").fill("周末去海边玩吗")
+    queue.append("出发呀，带上风筝。")
+    click("#trial-send")
+    expect(loc("#trial-result")).to_have_text("出发呀，带上风筝。")
+    assert "爱用叠词" in str(calls[-1])
+    expect(loc("#messages")).not_to_contain_text("出发呀，带上风筝。")
+    assert not queue and not errors and len(calls) == 8, (errors, queue, len(calls))
     print("Passed QQ and WeChat imports, preview, redaction, ZIP, metering, room isolation, backup, retry and resume.")
 
 

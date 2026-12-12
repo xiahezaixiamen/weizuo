@@ -50,6 +50,12 @@ export function speechBill(text) {
   return {chars, cost: chars * 15000};
 }
 
+// Reserve an intentionally conservative allowance before a paid request.
+export function requestAllowance(messages, model, maxOutput) {
+  const input = new TextEncoder().encode(JSON.stringify(messages)).length + 96;
+  return bill({prompt_tokens:input, completion_tokens:maxOutput, prompt_cache_hit_tokens:0},model,Date.now());
+}
+
 export function yuan(amount) {
   if (amount == null) return '—';
   if (amount > 0 && amount < 100) return '<¥0.000001';

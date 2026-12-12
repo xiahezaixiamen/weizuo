@@ -1,9 +1,13 @@
 import {socialMemory} from './relations.js?v=20261212-life';
+import {expandHistory} from './storage.js';
 
 export const uid = () => crypto.randomUUID();
 export const historyKey = id => id === 'legacy' ? 'weizuo.chat' : 'weizuo.chat.' + id;
 export const notebookKey = id => 'weizuo.notebooks.' + id;
-export const read = (key, fallback) => JSON.parse(localStorage.getItem(key)) ?? fallback;
+export const read = (key, fallback) => {
+  const value=JSON.parse(localStorage.getItem(key)) ?? fallback;
+  return key.startsWith('weizuo.chat') ? expandHistory(value) : value;
+};
 export const modes = {natural: '自然接话', discuss: '深入讨论', single: '一人回应'};
 export const stances = ['认同', '补充', '质疑', '修正', '交流'];
 export const moods = ['自然', '轻快', '温柔', '沉稳'];
@@ -69,12 +73,15 @@ export function roomHistory(room, chats, liveId, liveMessages) {
   };
 }
 
-export function recall(room, role, members, topic, chatId, targetId, history) {
+export function recall(room, role, members, topic, chatId, targetId, history, proactive=false) {
   const words = keywords(topic);
   const score = text => [...keywords(text)].filter(w => words.has(w)).length;
   const ranked = room.facts.filter(f => f.scope === 'room'
     || (f.scope === 'user' ? f.audience.includes(role.id) : f.scope === 'role' && f.owner === role.id))
-    .map(f => ({f, score: score(f.text) + (f.source?.chat === chatId ? 1 : 0)}))
+    .map(f => ({f, score:score(f.text)}))
+    .filter(({f,score}) => (!proactive || f.scope==='room') && (score>0 ||
+      !proactive && /记得|以前|之前|还记|上次|约定|确认|[换新].{0,3}会话|什么|偏好|回顾/.test(topic)))
+    .map(({f,score})=>({f,score:score+(f.source?.chat===chatId ? 1 : 0)}))
     .sort((a, b) => b.score - a.score || b.f.time - a.f.time);
   const peers = socialMemory(room, role, members, topic, targetId, score, history);
   return ranked.slice(0, 6 - peers.length).map(({f}) => ({

@@ -21,7 +21,7 @@ def check(browser, url):
       window.setInterval = (fn, ms) => ms === 15000 ? (window.tickIdle=fn) : every(fn,ms);
       localStorage.setItem('weizuo.key','synthetic');
       if (!localStorage.getItem('weizuo.roles')) localStorage.setItem('weizuo.roles',JSON.stringify([
-        {id:'c',name:'小青',title:'摄影师',tone:'green',persona:'喜欢在山里散步'},
+        {id:'c',name:'小青',title:'摄影师',tone:'green',persona:'喜欢在山里散步',routine:{start:'00:00',end:'00:00',busy:false,off:false}},
         {id:'z',name:'阿竹',title:'木匠',tone:'peach',persona:'说话慢条斯理'}
       ]));
     """)
@@ -117,6 +117,8 @@ def check(browser, url):
     click("#personal-apply")
     center("idle")
     loc("#idle-on").check()
+    expect(loc("#idle-social")).not_to_be_checked()
+    loc("#idle-social").check()
     for field in ["#idle-start","#idle-end"]:
         loc(field).fill("00:00")
     loc("#idle-gap").select_option("5")

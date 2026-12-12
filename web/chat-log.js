@@ -1,4 +1,4 @@
-import {yuan} from './billing.js';
+import {yuan} from './billing.js?v=20261212-pace';
 const THINKING_KEY = 'weizuo.thinking';
 const MAX_ROUNDS = 60;
 // Keep enough room for the chat history and other settings in browser storage.

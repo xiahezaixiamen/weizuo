@@ -1,4 +1,4 @@
-import {terms} from './conversation.js?v=20261212-meter';
+import {terms} from './conversation.js?v=20261212-pace';
 const $ = (id) => document.getElementById(id);
 const dialog = $('personal-dialog');
 const button = $('open-personal');

@@ -1,4 +1,4 @@
-import {bill, speechBill, sumUsage, yuan} from './billing.js';
+import {bill, speechBill, sumUsage, yuan} from './billing.js?v=20261212-pace';
 
 const $ = id => document.getElementById(id);
 const number = n => n == null ? '—' : n.toLocaleString('zh-CN');
@@ -72,22 +72,33 @@ function removedToday() {
   return old?.day === startOf('today') ? old : {cost:0, uncertain:false};
 }
 const incomplete = s => !!(s.unknownCost || s.pending || s.missing);
+const autoRow = r => r.kind !== 'speech' && typeof r.round === 'string' && r.round.startsWith('auto-');
 export function retainDailyCost(id) {
   const since = startOf('today');
   try {
     const old = removedToday();
-    let s;
-    try { s = sumUsage(storedRows(usageKey(id)).filter(r => r.time >= since)); }
+    let s, auto = {};
+    try {
+      const rows = storedRows(usageKey(id)).filter(r => r.time >= since);
+      s = sumUsage(rows);
+      auto = sumUsage(rows.filter(autoRow));
+    }
     catch { s = {missing:1}; }
     const cost = old.cost + (s.cost ?? 0);
-    localStorage.setItem(guardKey(), JSON.stringify({day:since, cost, uncertain: old.uncertain || incomplete(s)}));
+    localStorage.setItem(guardKey(), JSON.stringify({day:since, cost, uncertain: old.uncertain || incomplete(s),
+      autoCost:(old.autoCost ?? 0)+(auto.cost ?? 0), autoTokens:(old.autoTokens ?? 0)+(auto.total ?? 0),
+      autoCalls:(old.autoCalls ?? 0)+(auto.calls ?? 0)}));
   } catch { ledger.unsaved = true; }
 }
 export function dailySpend() {
-  const s = sumUsage(periodRows('today'));
+  const rows = periodRows('today');
+  const s = sumUsage(rows), auto = sumUsage(rows.filter(autoRow));
   const removed = removedToday();
   return {amount: ((s.cost ?? 0) + removed.cost) / 1e8,
-    uncertain: !!(ledger.unreadable || ledger.incomplete || ledger.unsaved || removed.uncertain || incomplete(s))};
+    autoCost:(auto.cost ?? 0)+(removed.autoCost ?? 0), autoTokens:(auto.total ?? 0)+(removed.autoTokens ?? 0),
+    autoCalls:auto.calls+(removed.autoCalls ?? 0),
+    uncertain: !!(ledger.unreadable || ledger.incomplete || ledger.unsaved || removed.uncertain || incomplete(s) ||
+      ledger.persisted !== localStorage.getItem(ledger.key))};
 }
 
 export function loadUsage(id, messages, drawAvatar, getState) {
@@ -96,6 +107,7 @@ export function loadUsage(id, messages, drawAvatar, getState) {
   const key = usageKey(id);
   ledger = {key, messages, rows: []};
   try {
+    ledger.persisted = localStorage.getItem(key);
     const rows = storedRows(key);
     ledger.rows = rows;
     for (const row of rows) {
@@ -111,7 +123,9 @@ export function loadUsage(id, messages, drawAvatar, getState) {
 function persist() {
   if (!ledger.unreadable) {
     try {
-      localStorage.setItem(ledger.key, JSON.stringify(ledger.rows));
+      const data = JSON.stringify(ledger.rows);
+      localStorage.setItem(ledger.key, data);
+      ledger.persisted = data;
       ledger.unsaved = false;
     } catch { ledger.unsaved = true; }
   }
@@ -119,9 +133,15 @@ function persist() {
 }
 
 export function startUsage(round, role, model, call) {
-  const row = {round, role: role.name, roleId: role.id, tone: role.tone, model, time: call.started, thinkingOn: call.thinking, state: 'pending'};
+  const row = {round, role: role.name, roleId: role.id, tone: role.tone, model, time: call.started,
+    memoryChars:call.memoryChars, trigger:call.trigger, thinkingOn: call.thinking, state: 'pending'};
   ledger.rows.push(row);
   persist();
+  if (autoRow(row) && ledger.unsaved) {
+    ledger.rows.pop();
+    render();
+    return null;
+  }
   return row;
 }
 
@@ -161,10 +181,12 @@ export async function trackSpeech(message, text, request) {
 function open() {
   const ids = [...new Set(ledger.rows.filter(r => r.round != null).map(r => r.round))].reverse();
   select.replaceChildren(new Option('本房间 · 全部会话', 'room'), new Option('本房间 · 今天', 'today'),
-    new Option('本房间 · 本周', 'week'), new Option('本房间 · 本月', 'month'), new Option('当前会话', 'all'), ...ids.map((id, i) => {
+    new Option('本房间 · 本周', 'week'), new Option('本房间 · 本月', 'month'),
+    new Option('当前会话', 'all'), ...ids.map((id, i) => {
     const text = typeof id === 'string' ? '角色主动聊天' : ledger.messages[id]?.text?.replace(/\s+/g,' ').slice(0,24) ?? '';
     return new Option((i ? '第 ' + (ids.length-i) + ' 轮' : '本轮') + ' · ' + text, id);
   }));
+  select.add(new Option('本房间 · 主动聊天','auto'));
   select.value = 'room';
   renderDetails();
   dialog.showModal();
@@ -186,12 +208,17 @@ function render() {
 function renderDetails() {
   const scope = select.value;
   const all = scope === 'all';
-  const rows = scope === 'room' ? roomRows() : ['today','week','month'].includes(scope) ? periodRows(scope)
+  const rows = scope === 'room' ? roomRows() : scope === 'auto' ? roomRows().filter(autoRow) : ['today','week','month'].includes(scope) ? periodRows(scope)
     : ledger.rows.filter(r => all || String(r.round) === scope);
   if (!all) rows.sort((a,b) => a.time - b.time);
   const s = sumUsage(rows);
   const chatOnly = rows.filter(r => r.kind !== 'speech');
   const chat = sumUsage(chatOnly);
+  const mem = chatOnly.reduce((n,r)=>n+(r.memoryChars || 0),0);
+  $('usage-insights').textContent = '主动聊天 ' + (rows.some(autoRow) ? receipt(sumUsage(rows.filter(autoRow))) : '0 tokens') +
+    ' · 未接话 ' + (chat.calls ? (100*chat.silent/chat.calls).toFixed(1) : 0) + '%' +
+    (mem ? ' · 记忆与档案约 ' + number(mem) + ' 字符' : '');
+  drawTrend();
   const warnings = [];
   if (scope === 'room' && ledger.others.length) warnings.push('包含本房间其他会话的用量。');
   if (!rows.length) warnings.push('发送消息后，DeepSeek 返回的用量会显示在这里。');
@@ -247,7 +274,7 @@ function renderDetails() {
     const label = speech ? '云端语音' : row.model + (row.peak == null ? '' : row.peak ? ' · 高峰' : ' · 空闲');
     const status = speech && row.state === 'done' ? '已合成' : states[row.state];
     line.append(el('strong','',row.role + ' · ' + status),el('span','',receipt(row)),
-      el('small','',new Date(row.time).toLocaleString('zh-CN') + ' · ' + label),
+      el('small','',new Date(row.time).toLocaleString('zh-CN') + ' · ' + label + (row.trigger ? ' · '+row.trigger : '')),
       el('small','',speech ? (row.chars == null ? '未确认费用' : number(row.chars) + ' 字符') :
         '输入 ' + number(row.input) + ' · 命中 ' + number(row.hit) + ' · 输出 ' + number(row.output) + ' · 思考 ' + number(row.thinking)));
     return line;
@@ -256,3 +283,38 @@ function renderDetails() {
 
 $('open-usage').onclick = () => open();
 select.onchange = renderDetails;
+
+function drawTrend() {
+  const days = Number($('trend-period').value), bars = $('trend-bars');
+  const dates = Array.from({length:days},(_,i) => {
+    const d = new Date(startOf('today'));
+    d.setDate(d.getDate()-days+i+1);
+    return d;
+  });
+  const buckets = new Map(dates.map(d=>[d.toDateString(),[]]));
+  for (const r of roomRows()) buckets.get(new Date(r.time).toDateString())?.push(r);
+  const sums = Array.from(buckets.values(),sumUsage);
+  const high = Math.max(1,...sums.map(s=>s.cost || 0));
+  const people = new Map();
+  for (const r of Array.from(buckets.values()).flat()) if (r.roleId) {
+    const person = people.get(r.roleId) ?? {name:r.role,cost:0,total:0};
+    person.total += r.total || 0;
+    person.cost += r.cost || 0;
+    people.set(r.roleId,person);
+  }
+  $('trend-people').textContent = [...people.values()].map(p=>p.name+' 日均 '+number(Math.round(p.total/days))+' tokens · '+yuan(p.cost/days)).join('　');
+  bars.replaceChildren(...dates.map((d,i) => {
+    const bar = el('button','trend-day');
+    bar.style.setProperty('--bar-height',Math.max(3,Math.round(100*(sums[i].cost||0)/high))+'%');
+    const detail = d.toLocaleDateString('zh-CN')+'　'+(buckets.get(d.toDateString()).length ? receipt(sums[i]) : '无用量');
+    bar.title = detail;
+    bar.setAttribute('aria-label',detail);
+    bar.onclick = () => {
+      for (const item of bars.children) item.setAttribute('aria-pressed',String(item === bar));
+      $('trend-day').textContent = detail;
+    };
+    return bar;
+  }));
+  bars.lastChild.click();
+}
+$('trend-period').onchange = drawTrend;

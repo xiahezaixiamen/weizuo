@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./usage.css?v=20261212-life">
 <link rel="stylesheet" href="./life.css?v=20261212-life">
 <link rel="stylesheet" href="./chat-import.css?v=20261212-import">
+<link rel="stylesheet" href="./rhythm.css?v=20261212-pace">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -47,6 +48,11 @@
         <button data-draft="我在两个选择之间犹豫，想听听大家不同的看法。"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#choice"/></svg>帮我做选择</button>
         <button data-draft="今天想跟大家随便聊聊。谁先分享一件最近觉得有意思的小事？"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#cup"/></svg>随便聊聊</button>
       </div>
+    </section>
+    <section id="history-recovery" hidden>
+      <h2>本机记录缺少分段，当前会话只读</h2>
+      <p>下方仅展示能读取的消息。请先刷新重试，或在「备份与恢复」中恢复快照。也可以新建会话继续聊天。</p>
+      <div id="history-fragments"></div>
     </section>
     <div id="messages" role="log" aria-live="polite"></div>
   </div>
@@ -192,7 +198,8 @@
     <select id="continuous-limit">
       <option value="3">每人 3 次</option><option value="6">每人 6 次</option><option value="0">直到手动停止</option>
     </select>
-    <p class="detail">角色按列表顺序接话。直接插话会继续讨论，@ 点名会结束讨论并转给指定成员。每次发言会调用一次 DeepSeek，可随时停止。</p>
+    <label>本次讨论预算（元，可留空）<input type="number" id="continuous-budget" min="0.001" step="0.001" max="1000" placeholder="按请求预估，额度不足时停止"></label>
+    <p class="detail">角色按列表顺序接话。插话可继续讨论，@ 点名会转给指定成员。每次发言调用一次 DeepSeek。切到后台会停止讨论，已发出的请求可能计费。</p>
     <p id="continuous-error" class="form-error" role="alert"></p>
     <div class="dialog-actions"><button type="submit" class="primary">开始讨论</button></div>
   </form>
@@ -223,6 +230,7 @@
     </section>
   </section>
   <section id="cast-bonds" hidden>
+    <details class="cast-editor" id="social-feed"><summary>房间动态与常聊搭档</summary><div id="social-list"></div></details>
     <div class="pair-select"><select id="view-role" aria-label="选择角色"></select><span>与</span><select id="view-other" aria-label="选择关系对象"></select></div>
     <div id="dimensions"></div>
     <p class="detail">依据本房间的互动推测，数值为 0–100 的游戏设定。选择「我」可查看角色对你的印象。</p>
@@ -241,13 +249,22 @@
   </section>
   <section id="cast-idle" hidden>
     <form id="idle-form">
-      <label class="check"><input type="checkbox" id="idle-on">允许本房间的角色主动发起聊天</label>
-      <p class="detail">只在围坐页面处于前台、停留在本房间且没有草稿时运行。每次最多两位角色发言，会调用 DeepSeek，不会附带个人信息文件。</p>
+      <div class="pace-status"><div><strong id="idle-state"></strong><small id="idle-climate"></small></div><button id="idle-resume" type="button" hidden>恢复问候</button></div>
+      <p id="idle-spend"></p>
+      <div class="pace-toggle"><label class="check"><input type="checkbox" id="idle-on">允许角色主动问候</label>
+      <p class="detail">只在你刚操作过页面时问候一句。等你回话后才会再问候。</p></div>
+      <div class="pace-toggle"><label class="check"><input type="checkbox" id="idle-social">允许成员自行闲聊</label>
+      <p class="detail">需要同时开启主动问候。即使你不操作也能互相接话，按次消耗 Token。连续 3 轮没等到你回应就暂停。</p></div>
+      <div class="fields"><label>发起方式<select id="idle-mode"><option value="economy">省钱 · 有事才说</option><option value="natural">自然 · 随话题</option><option value="lively">沉浸 · 多人接话</option></select></label>
+      <label>每轮最多<input id="idle-one" value="1 人" disabled hidden><select id="idle-limit"><option value="2">2 人</option><option value="3">3 人</option><option value="5">5 人</option></select></label></div>
       <div class="fields"><label>开始时间<input type="time" id="idle-start" required></label><label>结束时间<input type="time" id="idle-end" required></label></div>
       <div class="fields"><label>空闲间隔<select id="idle-gap"><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">1 小时</option><option value="180">3 小时</option></select></label>
-      <label>每日预算（元）<input id="idle-budget" type="number" min="0.001" max="1000" step="0.001" required></label></div>
-      <p id="idle-spend"></p>
-      <p class="detail">按本机时间，开始和结束相同表示全天。当日房间支出达到预算或费用不确定时暂停主动聊天。已发出的请求可能超出预算，手动聊天不受限制。</p>
+      <label>每日主动请求次数<input id="idle-calls" type="number" min="1" max="50" step="1" required></label></div>
+      <div class="fields"><label>每日主动 Token<input id="idle-tokens" type="number" min="1" max="1000000" step="1" required></label>
+      <label>主动预算（元/天）<input id="idle-purse" type="number" min="0.001" max="1000" step="0.001" required></label></div>
+      <label>房间当天累计达到此费用后暂停主动聊天（元）<input id="idle-budget" type="number" min="0.001" max="1000" step="0.001" required></label>
+      <p class="detail">网页仅在前台聚焦且没有草稿时自动发起。时间相同表示全天。省钱模式只发一句，自然模式最多 3 人。每次请求前按保守估算检查，当日费用不确定就暂停。实际用量以模型返回为准，手动聊天不受限制。</p>
+      <details id="idle-topics-block"><summary>可跟进的话题</summary><ul id="idle-topics"></ul></details>
       <div class="cast-actions"><button class="primary">保存设置</button><button id="idle-now" type="button">现在发起一次</button></div>
     </form>
   </section>
@@ -269,6 +286,12 @@
       <p id="portrait-error" class="form-error" role="alert"></p>
     </div>
     <div class="fields"><label>姓名<input id="role-name" maxlength="12" required></label><label>身份<input id="role-title" maxlength="24" required></label></div>
+    <details class="role-extra" id="role-routine"><summary>日常作息与主动发言</summary>
+      <div class="fields"><label>起床时间<input type="time" id="routine-start" required></label><label>休息时间<input type="time" id="routine-end" required></label></div>
+      <label class="check"><input type="checkbox" id="routine-busy">工作日 9 点到 18 点忙碌</label>
+      <label class="check"><input type="checkbox" id="routine-off">不参与自动问候和闲聊</label>
+      <p class="detail">休息或忙碌时不主动发言。你发消息仍可正常回应。时间相同表示全天有空。</p>
+    </details>
     <details class="role-extra" id="role-extra"><summary>称呼、性格与声音</summary>
       <label for="nickname">如何称呼我</label><input id="nickname" maxlength="32" placeholder="按聊天习惯称呼">
       <div id="traits"></div>
@@ -315,6 +338,11 @@
   <div class="usage-head"><div><small>对话 Token</small><strong id="usage-tokens"></strong></div>
     <div><small>预估总费用</small><strong id="usage-money"></strong></div></div>
   <p class="detail" id="usage-count"></p>
+  <p class="detail" id="usage-insights"></p>
+  <details id="trend"><summary>房间费用趋势与角色日均</summary>
+    <select id="trend-period" aria-label="趋势区间"><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+    <div id="trend-bars"></div><p id="trend-day"></p><p id="trend-people" class="detail"></p>
+  </details>
   <div id="usage-split" aria-hidden="true"></div>
   <div class="usage-grid">
     <div><span>输入</span><b id="usage-prompt"></b></div>
@@ -374,7 +402,7 @@
 <dialog id="chat-import" aria-labelledby="import-title">
   <div class="dialoghead"><h2 id="import-title">从聊天记录创建角色</h2><button class="icon" id="import-close" aria-label="关闭导入">×</button></div>
   <section id="import-pick">
-    <p class="detail">选择你和对方的微信或 QQ 文字记录，生成 8 份可编辑的 Markdown 档案，记录说话习惯、共同经历和相处方式。</p>
+    <p class="detail">从微信或 QQ 文字记录里选择一位发言人，生成 12 份可编辑的 Markdown 档案。每次只创建一个角色。</p>
     <button id="choose-transcript"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><strong>选择聊天记录</strong><small>TXT · MD · JSON · JSONL · CSV　≤ 32 MB</small></button>
     <input id="transcript" type="file" accept=".txt,.md,.markdown,.json,.jsonl,.csv" hidden>
     <p class="detail">先在本机解析和预览，确认后才发送给 DeepSeek。请只使用获准处理的记录。生成的角色为 AI 模拟。</p>
@@ -392,7 +420,7 @@
   </section>
   <section id="import-check" hidden>
     <div class="import-row"><p id="import-count" class="detail"></p><button id="reselect">换文件</button></div>
-    <div class="fields"><label>对方 · 生成角色<select id="import-other"></select></label><label>我 · 仅作上下文<select id="import-me"></select></label></div>
+    <div class="fields"><label>要创建的角色<select id="import-other"></select></label><label>对话参考（不创建）<select id="import-me"></select></label></div>
     <details id="import-filter"><summary>日期范围与额外脱敏</summary>
       <div class="fields"><label>开始日期<input type="date" id="import-start"></label><label>结束日期<input type="date" id="import-end"></label></div>
       <label>另外隐藏这些词<input id="import-words" maxlength="400" placeholder="真实姓名、地名等，用逗号分隔"></label>
@@ -404,6 +432,7 @@
       <div class="import-row"><button id="prev-lines">上一页</button><small id="preview-page"></small><button id="next-lines">下一页</button></div>
     </div>
     <div><strong id="import-plan"></strong><p id="import-estimate" class="detail"></p></div>
+    <label>本次分析预算（元，可留空）<input type="number" id="import-budget" min="0.001" max="1000" step="0.001" placeholder="每段发送前检查，余额不足自动暂停"></label>
     <p id="import-disclosure" class="detail"></p>
     <button id="import-analyze" class="primary">确认发送并分析</button>
   </section>
@@ -419,10 +448,15 @@
     <div class="import-row"><label id="doc-label" for="archive-text"></label><small id="archive-length"></small></div>
     <textarea id="archive-text" rows="9" maxlength="2400"></textarea>
     <p class="detail">请核对推断和敏感信息。保存后仅此角色在本房间发言时会将相关片段发给 DeepSeek。明文房间备份包含档案，单独导出的角色卡不包含。</p>
-    <div class="import-row archive-tools"><button id="archive-more">追加记录</button><button id="archive-export">导出 8 份 MD</button><button id="archive-remove">移除档案</button></div>
+    <details id="try-role"><summary>试聊一下</summary>
+      <p class="detail">只发送这一句和相关档案片段，按一次模型请求计费。不会写入群聊。</p>
+      <div class="import-row"><input id="trial-question" aria-label="试聊内容" maxlength="300" placeholder="比如，周末去哪儿走走？"><button id="trial-send">发送试聊</button></div>
+      <p id="trial-result" role="status"></p>
+    </details>
+    <div class="import-row archive-tools"><button id="archive-more">追加记录</button><button id="archive-export">导出 12 份 MD</button><button id="archive-remove">移除档案</button></div>
     <button id="archive-use" class="primary">应用到角色设定</button>
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261212-import"></script>
+<script type="module" src="./app.js?v=20261212-pace"></script>
 </body></html>

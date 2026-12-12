@@ -1,6 +1,6 @@
-import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-life';
+import {fact, modes, newRoom, read, historyKey, revise, roomHistory, stances, traits} from './library.js?v=20261212-pace';
 import {relationships, relationshipHistory, impression, disputeFor} from './relations.js?v=20261212-life';
-import {editSound, soundValues} from './voice.js?v=20261212-meter';
+import {editSound, soundValues} from './voice.js?v=20261212-pace';
 import {editPortrait, portraitValues} from './portraits.js';
 
 const $ = id => document.getElementById(id);
@@ -510,6 +510,11 @@ export function pinMessage(message, index) {
 }
 
 export function roleControls(role) {
+  $('role-routine').open=false;
+  $('routine-start').value=role?.routine?.start ?? '08:00';
+  $('routine-end').value=role?.routine?.end ?? '23:00';
+  $('routine-busy').checked=!!role?.routine?.busy;
+  $('routine-off').checked=!!role?.routine?.off;
   $('role-extra').open = false;
   $('export-card').hidden = !role;
   $('nickname').value = role?.nickname ?? '';
@@ -530,6 +535,7 @@ export function roleControls(role) {
 
 export function roleValues() {
   return {...portraitValues(), nickname: $('nickname').value.trim(), ...soundValues(),
+    routine:{start:$('routine-start').value,end:$('routine-end').value,busy:$('routine-busy').checked,off:$('routine-off').checked},
     traits: Object.fromEntries(Object.keys(traits).map(k => [k, Number($('trait-' + k).value)]))};
 }
 

@@ -1,6 +1,7 @@
-import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js?v=20261212-life';
-import {origins} from './life.js';
-import {sections, validArchive} from './role-archive.js';
+import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js?v=20261212-pace';
+import {origins} from './life.js?v=20261212-pace';
+import {sections, validArchive} from './role-archive.js?v=20261212-pace';
+import {expandProfile,packProfile,packHistory,retire} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const version = 1;
@@ -11,7 +12,9 @@ const pack = (kind, contents) => ({app: 'weizuo', version, kind, time: Date.now(
 function publicRole(role) {
   const {id, name, title, tone, photo, persona, nickname, voice, mood, cloudVoice, voiceRate, voiceMode} = role;
   const sliders = role.traits && Object.fromEntries(Object.keys(traits).map(k => [k, role.traits[k]]));
-  return {id, name, title, tone, photo, persona, background:role.background, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
+  const r=role.routine;
+  const routine = r && {start:r.start,end:r.end,busy:r.busy,off:r.off};
+  return {id, name, title, tone, photo, persona, routine, background:role.background, nickname, traits: sliders, voice, mood, cloudVoice, voiceRate, voiceMode};
 }
 
 // Build exports from an explicit allowlist. Never walk the origin's storage.
@@ -42,7 +45,7 @@ function capture(single) {
     roles: people.map(publicRole),
     rooms: archived.map(r => ({
       ...r, privateNotes: Object.fromEntries(Object.entries(r.privateNotes).filter(([id]) => ids.has(id))),
-      chatProfiles: Object.fromEntries(Object.entries(r.chatProfiles ?? {}).filter(([id]) => ids.has(id))),
+      chatProfiles: Object.fromEntries(Object.entries(r.chatProfiles ?? {}).filter(([id]) => ids.has(id)).map(([id,p])=>[id,expandProfile(p)])),
       facts: r.facts.filter(f => included(f.owner) && included(f.other))
         .map(f => f.audience ? {...f, audience: f.audience.filter(id => ids.has(id))} : f)
         .filter(f => f.audience?.length !== 0),
@@ -83,6 +86,10 @@ function checkRole(role) {
   ensure(string(role.nickname ?? '', 32) && string(role.voice ?? '', 500)
     && (!role.mood || moods.includes(role.mood) || role.mood === '自动'));
   ensure(string(role.background ?? '', 800));
+  if (role.routine) {
+    const {start,end,busy,off}=role.routine;
+    ensure([start,end].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) && typeof busy==='boolean' && typeof off==='boolean');
+  }
   ensure(['stella', 'tide'].includes(role.cloudVoice ?? 'stella') && ['auto', 'text', 'voice'].includes(role.voiceMode ?? 'auto')
     && [0.8, 0.9, 1, 1.1, 1.25, 1.5].includes(role.voiceRate ?? 1));
   if (role.traits) ensure(Object.keys(traits).every(k => Number.isInteger(role.traits[k]) && role.traits[k] >= 0 && role.traits[k] <= 100));
@@ -175,9 +182,10 @@ async function restore(data) {
     for (const chat of item.chats) {
       const chatId = chatIds.get(chat.id);
       added.push({id: chatId, title: chat.title, roomId: id, ...(chat.manualTitle === true ? {manualTitle: true} : {})});
-      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood, replyIndex, proactive}) => ({
+      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood, replyIndex, proactive,trigger}) => ({
         name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo,
         replyIndex, proactive: proactive === true || undefined,
+        trigger:proactive && string(trigger,12) ? trigger : undefined,
         ...(delivery === 'voice' ? {delivery, mood} : {})
       }));
       const books = Object.fromEntries(Object.entries(chat.books).map(([key, {text, enabled}]) => [mapId(key), {text, enabled}]));
@@ -195,13 +203,25 @@ async function restore(data) {
     spaces.push({id, name: uniqueName(item.name, spaces.map(r => r.name), 30), mode: item.mode, rules: item.rules,
       members: item.members.map(mapId), facts, omitted,
       chatProfiles: Object.fromEntries(Object.entries(item.chatProfiles ?? {}).map(([key, p]) => [
-        mapId(key), {seen:p.seen, docs:Object.fromEntries(Object.keys(sections).map(k => [k,p.docs[k]]))}
+        mapId(key), {seen:p.seen, docs:Object.fromEntries(Object.keys(sections).map(k => [k,p.docs[k] ?? '暂无依据']))}
       ])),
       privateNotes: Object.fromEntries(Object.entries(item.privateNotes).map(([key, value]) => [mapId(key), value]))});
   }
-  if (!await ctx.changeConversation(added[0].id, [...added, ...conversations], undefined, spaces, people, writes)) {
-    throw new Error('恢复失败，请检查浏览器存储空间。');
-  }
+  const staged=[];
+  try {
+    for (const w of writes) if (w[0].startsWith('weizuo.chat') && w[1].length>=320) {
+      w[1]=await packHistory(w[1]);
+      staged.push(...w[1].pages);
+    }
+    for (const r of spaces.slice(rooms.length)) for (const [id,p] of Object.entries(r.chatProfiles)) {
+      const packed=await packProfile(p);
+      if (packed.indexPage) staged.push(packed.indexPage);
+      r.chatProfiles[id]=packed;
+    }
+    if (!await ctx.changeConversation(added[0].id, [...added, ...conversations], undefined, spaces, people, writes)) {
+      throw new Error('恢复失败，请检查浏览器存储空间。');
+    }
+  } catch (error) { retire(staged); throw error; }
 }
 
 function preview(data) {

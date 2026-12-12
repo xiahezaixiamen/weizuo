@@ -1,7 +1,8 @@
-import {origins, between, feeling, memories, outlook, eventTime} from './life.js';
-import {fact, roomHistory} from './library.js?v=20261212-life';
+import {origins, between, feeling, memories, outlook, eventTime} from './life.js?v=20261212-pace';
+import {fact, roomHistory} from './library.js?v=20261212-pace';
 import {relationships, relationshipHistory, impression} from './relations.js?v=20261212-life';
-import {initInitiative, showInitiative} from './initiative.js';
+import {initInitiative, showInitiative} from './initiative.js?v=20261212-pace';
+import {rhythm, bondSummary} from './rhythm.js';
 
 const $ = id => document.getElementById(id);
 let ctx, el;
@@ -36,7 +37,7 @@ function peoplePanel() {
     const row = el('div', 'cast-person');
     const details = button('', () => growth(role), 'person-details');
     const title = el('span');
-    title.append(el('b','',role.name), el('small','',role.title));
+    title.append(el('b','',role.name), el('small','',role.title+' · '+rhythm(role).label));
     details.append(ctx.avatar(role), title, moodBadge(room,role));
     details.title = '查看' + role.name + '的成长记录';
     const edit = button('设定', () => { $('cast').close(); ctx.openRole(role); });
@@ -112,6 +113,8 @@ function perspectives(a,b) {
     block.append(line);
   }
   if (b) {
+    const state = bondSummary(room,a.id,b.id);
+    if (state) block.append(el('p','detail',state));
     const pair = relationships(room,a.id).find(p => [p.a,p.b].includes(b.id));
     if (pair) {
       const notes = Object.values(impression(pair,b.id,roomHistory(room,conversations)));
@@ -150,6 +153,28 @@ function choosePeer(peer) {
   drawPair();
 }
 
+function feed() {
+  const {room,roles}=ctx.state(), list=$('social-list');
+  const name=id=>roles.find(r=>r.id===id)?.name;
+  const pairs=relationships(room);
+  const close=(a,b)=>pairs.some(p=>[p.a,p.b].includes(a)&&[p.a,p.b].includes(b)&&p.events.length>=3);
+  const circles=[];
+  for (const [i,a] of roles.entries()) for (const [j,b] of roles.entries()) {
+    if (j<=i || !close(a.id,b.id)) continue;
+    for (const c of roles.slice(j+1)) if (close(a.id,c.id) && close(b.id,c.id)) circles.push([a,b,c].map(r=>r.name).join('、'));
+  }
+  list.replaceChildren();
+  if (circles.length) list.append(el('p','detail','经常互相接话的三人组　'+circles.slice(0,4).join(' / ')));
+  const entries=relationshipHistory(pairs).sort((a,b)=>eventTime(b.fact)-eventTime(a.fact));
+  for (const e of entries.slice(0,20)) {
+    const line=el('article');
+    line.append(el('span','',new Date(eventTime(e.fact)).toLocaleDateString('zh-CN')+'　'+name(e.a)+'与'+name(e.b)+' · '+(e.from || '第一次接话')+' → '+e.label),
+      button('看关系',()=>{ $('social-feed').open=false; setPanel('bonds',e.a,e.b); }));
+    list.append(line);
+  }
+  if (!entries.length) list.append(el('p','detail','成员之间第一次接话后，这里会显示关系变化。'));
+}
+
 function setPanel(panel, a, b) {
   const {roles} = ctx.state();
   for (const tab of $('cast-tabs').children) {
@@ -160,6 +185,7 @@ function setPanel(panel, a, b) {
   status('');
   if (panel === 'people') peoplePanel();
   if (panel === 'bonds') {
+    feed();
     $('view-role').replaceChildren(...roles.map(r => new Option(r.name,r.id)));
     if (a) $('view-role').value = a;
     choosePeer(b);
