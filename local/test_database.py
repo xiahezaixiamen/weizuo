@@ -18,6 +18,8 @@ with original(True) as admin:
         server.PAIR = Path(tmp.name) / 'pair.txt'
         server.PAIR.write_text('temporary-test-code')
         server.connect=test_connect
+        with test_connect(True) as db:
+            db.execute("CREATE EXTENSION IF NOT EXISTS vector")
         server.install()
         with server.ThreadingHTTPServer((server.HOST,server.PORT),server.Handler) as http:
             threading.Thread(target=http.serve_forever,daemon=True).start()

@@ -1,18 +1,21 @@
 """Local-only web app and PostgreSQL backup endpoint."""
 import json
+import os
 import secrets
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import threading
+import memory
 import workspace
 import psycopg
 from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
-HOME = Path(r"D:\PostgreSQL")
+HOME = Path(os.getenv("WEIZUO_HOME", r"D:\PostgreSQL"))
 HOST = "127.0.0.1"
-PORT = 18765
+PORT = int(os.getenv("WEIZUO_PORT", "18765"))
 APP_PASSWORD = HOME / "weizuo-password.txt"
 
 
@@ -23,7 +26,7 @@ PAIR = HOME / "pairing-code.txt"
 
 def connect(admin=False):
     password = HOME / "password.txt" if admin else APP_PASSWORD
-    return psycopg.connect(host=HOST, dbname="weizuo", connect_timeout=4,
+    return psycopg.connect(host=os.getenv("WEIZUO_DB_HOST", HOST), dbname=os.getenv("WEIZUO_DB", "weizuo"), connect_timeout=4,
                            user="postgres" if admin else "weizuo_app",
                            password=password.read_text().strip())
 
@@ -79,7 +82,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        store = self.path in ("/store/status", "/store/read", "/store/write")
+        store = self.path in memory.ROUTES or self.path in ("/store/status", "/store/read", "/store/write")
         origin = self.headers.get("Origin")
         if (self.headers.get("Host") != f"{HOST}:{PORT}" or
                 origin not in CLIENTS or
@@ -96,7 +99,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_error(413)
             body = json.loads(self.rfile.read(size))
             with connect() as db:
-                if store:
+                if self.path in memory.ROUTES:
+                    result = memory.request(db, self.path, body)
+                elif store:
                     result = workspace.request(db, self.path, body)
                     if result is None:
                         return self.send_error(409)
@@ -117,6 +122,8 @@ class Handler(SimpleHTTPRequestHandler):
                 else:
                     fields = "revision,saved,payload" if self.path == "/db/load" else "revision,saved"
                     row = db.execute("SELECT " + fields + " FROM public.weizuo_backup WHERE id=1").fetchone()
+            if self.path == "/store/memory/import":
+                memory.wake.set()
             if not store:
                 result = {"revision": row[0], "saved": row[1].isoformat()} if row else {"revision": 0}
                 if row and len(row) == 3:
@@ -137,4 +144,6 @@ if __name__ == "__main__":
     if "--install" in sys.argv:
         install()
     else:
-        ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+        if memory.folder:
+            threading.Thread(target=memory.worker,args=(connect,),daemon=True).start()
+        ThreadingHTTPServer((os.getenv("WEIZUO_BIND", HOST), PORT), Handler).serve_forever()

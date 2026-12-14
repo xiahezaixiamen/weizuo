@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="./studio.css?v=20261212-life">
 <link rel="stylesheet" href="./usage.css?v=20261212-life">
 <link rel="stylesheet" href="./life.css?v=20261212-life">
-<link rel="stylesheet" href="./chat-import.css?v=20261214-folder">
+<link rel="stylesheet" href="./chat-import.css?v=20261214-memory">
 <link rel="stylesheet" href="./rhythm.css?v=20261212-pace">
 <link rel="stylesheet" href="./table.css?v=20261214-dm">
 <link rel="stylesheet" href="./circle.css">
@@ -198,6 +198,7 @@
   </header>
   <div id="aside-details" hidden>
     <p class="detail" id="aside-note"></p>
+    <p class="detail" id="aside-recall" hidden></p>
     <button id="aside-clear">清空聊天记录</button>
   </div>
   <div id="aside-history" role="log" tabindex="0" aria-label="私密消息记录"></div>
@@ -439,6 +440,16 @@
     <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
     <button id="open-archive" type="button" class="from-chat"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><span>从聊天记录生成档案</span></button>
     <p id="role-archive-state" class="detail" role="status" hidden></p>
+    <details id="local-memory" hidden>
+      <summary>微信原文与语义记忆</summary>
+      <p class="detail">只属于当前房间的这个角色。原文在本机明文保存，不随角色卡或普通备份导出。成员离开时暂停引用，删除房间时一并清除。</p>
+      <p id="memory-state" role="status"></p>
+      <div class="archive-tools"><button type="button" id="memory-add">导入聊天原文</button><button type="button" id="memory-refresh">刷新进度</button><button type="button" id="memory-clear">清空原文与向量</button></div>
+      <div class="archive-tools"><input id="memory-query" type="search" maxlength="400" placeholder="试着问一件往事" aria-label="本机记忆检索"><button type="button" id="memory-find">本机检索</button></div>
+      <div id="memory-matches" class="detail" role="status"></div>
+      <label class="check"><input type="checkbox" id="memory-enable" disabled>私聊时引用相关片段</label>
+      <p class="detail">开启后每次私聊最多将 3 条脱敏片段发送给 DeepSeek。自动脱敏可能遗漏隐私。群聊、悄悄话和转达不会引用。这里的操作立即生效。</p>
+    </details>
     <div class="portrait-editor">
       <button id="profile-avatar" class="icon" type="button" aria-label="更换角色头像" title="选择头像图片"></button>
       <div class="portrait-actions">
@@ -568,7 +579,7 @@
 <dialog id="chat-import" aria-labelledby="import-title">
   <div class="dialoghead"><h2 id="import-title">从聊天记录创建角色</h2><button class="icon" id="import-close" aria-label="关闭导入">×</button></div>
   <section id="import-pick">
-    <p class="detail">从微信或 QQ 文字记录里选择一位发言人，生成 12 份可编辑的 Markdown 档案。每次只创建一个角色。</p>
+    <p id="import-purpose" class="detail">从微信或 QQ 文字记录里选择一位发言人，生成 12 份可编辑的 Markdown 档案。每次只创建一个角色。</p>
     <button id="choose-transcript"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><strong>选择聊天记录</strong><small>TXT · MD · JSON · JSONL · CSV　≤ 32 MB</small></button>
     <input id="transcript" type="file" accept=".txt,.md,.markdown,.json,.jsonl,.csv" hidden>
     <div class="import-methods">
@@ -590,7 +601,7 @@
       <textarea id="paste-text" rows="5" aria-label="聊天文字" spellcheck="false" autocomplete="off"></textarea>
       <button id="paste-read">本机预览</button>
     </div>
-    <p class="detail">先在本机解析和预览，确认后才发送给 DeepSeek。请只使用获准处理的记录。生成的角色为 AI 模拟。</p>
+    <p id="import-analysis-note" class="detail">先在本机解析和预览，确认后才发送给 DeepSeek。请只使用获准处理的记录。生成的角色为 AI 模拟。</p>
     <details><summary>支持哪些格式？</summary>
       <p class="detail">微信导出目录中优先选择单个联系人的 chat_full_parsed.json。支持带发言人的可读文字记录、含 messages 的 JSON 和含发送者及内容列的 CSV。不能直接读取加密备份、数据库、图片或语音。可按下方示例整理成 TXT。</p>
       <pre>2025-05-01 18:15:02 我(100001)
@@ -619,6 +630,11 @@
     <div><strong id="import-plan"></strong><p id="import-estimate" class="detail"></p></div>
     <label>本次分析预算（元，可留空）<input type="number" id="import-budget" min="0.001" max="1000" step="0.001" placeholder="每段发送前检查，余额不足自动暂停"></label>
     <p id="import-disclosure" class="detail"></p>
+    <div id="memory-choices" hidden>
+      <label class="check"><input type="checkbox" id="memory-raw" checked>在本机保留未脱敏的文字原文</label>
+      <p class="detail">取消勾选只保存脱敏文本。向量索引和私聊引用始终使用预览中的脱敏文本。重复记录会跳过，修改脱敏规则后如需替换请先清空原文。</p>
+      <button id="memory-save">保存到本机并建立索引</button>
+    </div>
     <button id="import-analyze" class="primary">确认发送并分析</button>
   </section>
   <section id="import-progress" hidden>
@@ -643,5 +659,5 @@
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261214-connect2"></script>
+<script type="module" src="./app.js?v=20261214-memory"></script>
 </body></html>

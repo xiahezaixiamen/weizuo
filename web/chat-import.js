@@ -1,6 +1,7 @@
 import {readTranscript, supportedTranscript, selectRows, batches, redact} from './transcript.js?v=20261214-folder';
 import {sections, archiveInput, readResult, estimate, jobId, downloadArchive, archiveContext, archiveStatus} from './role-archive.js?v=20261214-archive';
 import {requestAllowance, yuan} from './billing.js?v=20261212-pace';
+import {postgres,memoryRequest} from './database.js';
 import {expandProfile} from './storage.js';
 
 const $ = id => document.getElementById(id);
@@ -8,6 +9,49 @@ const dialog = $('chat-import');
 const perPage = 12;
 let ctx, source, profile, draft, documents, current, checkpoint, roleName, plan, generation = 0;
 let running = false, pause = false, changed = false, page = 0, selection, hidden;
+
+let target, localOnly = false, progressTimer;
+async function refreshMemory(scope = target, message = '') {
+  clearTimeout(progressTimer);
+  if (!scope || !$('local-memory').open) return;
+  try {
+    const info = await memoryRequest('status',scope);
+    if (scope !== target) return;
+    $('memory-enable').checked = info.enabled;
+    $('memory-enable').disabled = $('memory-clear').disabled = !info.records;
+    $('memory-state').textContent = message + info.records + ' 条记录 · 已索引 ' + info.ready + ' / ' + info.parts +
+      ' 段' + (info.failed ? ' · 模型暂不可用，正在重试' : '');
+    if (info.ready < info.parts && $('profile').open)
+      progressTimer = setTimeout(()=>refreshMemory(scope),2500);
+  } catch (e) { if (scope === target) $('memory-state').textContent = e.message; }
+}
+
+async function saveOriginals() {
+  const scope = target;
+  const rows = selection?.messages.filter(m=>!m.original.excluded);
+  if (running || !scope || !localOnly || !rows?.length) return;
+  const raw = $('memory-raw').checked;
+  const controls = [...$('import-check').querySelectorAll('button,input,select')].filter(el=>!el.disabled);
+  controls.forEach(el=>el.disabled=true);
+  running = true;
+  let added = 0;
+  try {
+    for (let start=0; start<rows.length; start+=400) {
+      const batch = rows.slice(start,start+400).map(({hash,who,time,text,original})=>
+        ({hash,who,time,text,raw:raw ? original.text : text}));
+      const info = await memoryRequest('import',{...scope,rows:batch});
+      added += info.added;
+      $('memory-save').textContent = '已处理 ' + Math.min(start+400,rows.length) + ' / ' + rows.length;
+    }
+    dialog.close();
+    refreshMemory(scope,'新增 ' + added + ' 条，跳过重复 ' + (rows.length-added) + ' 条。');
+  } catch (e) { error('已保存 ' + added + ' 条。' + e.message + ' 可重新导入，已保存的记录会跳过。'); }
+  finally {
+    running = false;
+    controls.forEach(el=>el.disabled=false);
+    $('memory-save').textContent = '保存到本机并建立索引';
+  }
+}
 
 function error(text = '') {
   $('import-error').textContent = text;
@@ -51,6 +95,14 @@ function updateEntry(roleId) {
 }
 
 export function prepareArchive(room, role) {
+  target = postgres && role ? {room:room.id,role:role.id} : null;
+  $('memory-query').value = $('memory-matches').textContent = '';
+  $('local-memory').open = false;
+  $('local-memory').hidden = !target;
+  $('memory-enable').disabled = $('memory-clear').disabled = true;
+  $('memory-enable').checked = false;
+  $('memory-state').textContent = '';
+  clearTimeout(progressTimer);
   profile = room.chatProfiles?.[role?.id];
   changed = false;
   checkpoint = 'weizuo.archive.' + room.id + '.' + (role?.id ?? 'new');
@@ -95,6 +147,11 @@ function choose() {
   $('import-recovery').hidden = !saved;
   if (saved) $('import-recovery').querySelector('p').textContent =
     '本标签页已暂存 ' + saved.done + ' 段摘要。选回原文件并使用相同筛选可接续，开始另一份分析会替换进度。';
+  $('import-purpose').hidden = $('import-analysis-note').hidden = localOnly;
+  if (localOnly) {
+    $('import-recovery').hidden = true;
+    return show('pick','导入聊天原文 · 仅在本机处理');
+  }
   show('pick', draft ? '追加同一个人的记录' : '从聊天记录生成档案');
 }
 
@@ -155,8 +212,11 @@ async function loadFile(file, solo = false) {
     if (solo) $('import-other').value = '对方';
     $('import-count').textContent = people.length + ' 位发言人 · ' + source.rows.length + ' 条文字' +
       (source.skipped ? ' · 跳过 ' + source.skipped + ' 条无效或非文字消息' : '');
-    show('check',draft ? '核对新增记录' : '你想创建哪个角色？');
-    $('import-other').parentElement.firstChild.textContent=draft ? '要更新的角色' : '要创建的角色';
+    $('preview-box').querySelector('strong').textContent = localOnly ? '脱敏索引预览' : '发送预览';
+    $('memory-choices').hidden = !localOnly;
+    $('import-analyze').hidden = $('import-budget').parentElement.hidden = localOnly;
+    show('check',localOnly ? '确认本机记录 · 不调用 DeepSeek' : draft ? '核对新增记录' : '你想创建哪个角色？');
+    $('import-other').parentElement.firstChild.textContent=localOnly ? '角色对应的发言人' : draft ? '要更新的角色' : '要创建的角色';
     filter();
   } catch (e) {
     if (task === generation) error(e.message);
@@ -210,8 +270,10 @@ async function recalculate() {
   const selected = selection?.messages.filter(m => !m.original.excluded) ?? [];
   const duplicates = selection?.duplicates ?? 0;
   const count = $('import-plan');
+  $('memory-save').disabled = !selected.length;
   if (!selection) { count.textContent = '请选择两个不同的发言人。'; return; }
   count.textContent = '选中 ' + selected.length + ' 条' + (duplicates ? ' · 去重 ' + duplicates + ' 条' : '');
+  if (localOnly) return;
   if (!selected.some(m => m.who === '对方')) {
     $('import-estimate').textContent = '没有对方的新消息，请核对筛选条件或换一份记录。';
     return;
@@ -338,7 +400,49 @@ function apply(value) {
 
 export function initChatImport(context) {
   ctx = context;
+  $('local-memory').ontoggle = () => refreshMemory();
+  $('memory-refresh').onclick = () => refreshMemory();
+  $('memory-add').onclick = () => {
+    localOnly = true;
+    draft = undefined;
+    dialog.showModal();
+    choose();
+  };
+  $('memory-save').onclick = saveOriginals;
+  $('memory-query').onkeydown = e => {
+    if (e.key==='Enter' && !e.isComposing) { e.preventDefault(); $('memory-find').click(); }
+  };
+  $('memory-find').onclick = async () => {
+    const scope = target, query = $('memory-query').value.trim(), out = $('memory-matches');
+    if (query.length<2) { out.textContent='请至少输入两个字。'; return; }
+    const {room,selectedChat:chat} = ctx.state();
+    if (room.access?.[scope.role] || room.topics?.[chat]?.at(-1)?.blank) {
+      out.textContent='当前话题或知情范围不允许检索。';
+      return;
+    }
+    out.textContent='正在本机检索…';
+    try {
+      const result = await memoryRequest('preview',{...scope,chat,query});
+      if (scope !== target) return;
+      out.textContent = result.unavailable ? '本地模型暂不可用。' :
+        result.hits.map(h=>[h.time,h.who,h.text].filter(Boolean).join(' · ')).join('\n') || '暂无匹配，请检查索引进度或换个问法。';
+    } catch(e) { if (scope===target) out.textContent=e.message; }
+  };
+  async function manage(action) {
+    if (!target) return;
+    if (action==='clear' && !confirm('永久删除这个角色在本房间的导入原文和向量？聊天档案不受影响。')) return;
+    const scope=target;
+    $('memory-enable').disabled = true;
+    try {
+      await memoryRequest(action,{...scope,enabled:$('memory-enable').checked});
+      if (action==='clear' && scope===target) $('memory-matches').textContent='';
+      await refreshMemory(scope);
+    } catch (e) { $('memory-state').textContent = e.message + ' 请刷新进度。'; }
+  }
+  $('memory-clear').onclick = () => manage('clear');
+  $('memory-enable').onchange = () => manage('enable');
   $('open-archive').onclick = () => {
+    localOnly = false;
     roleName = '';
     try { draft = profile && structuredClone(expandProfile(profile)); }
     catch(e) { $('role-error').textContent=e.message; return; }

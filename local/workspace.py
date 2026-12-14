@@ -81,6 +81,12 @@ def request(db, path, body):
         if not rev and not (ROLES in changes and CHATS in changes):
             raise ValueError()
         write(db, changes)
+        if CHATS in changes or ROLES in changes:
+            db.execute("""DELETE FROM wz.chat_imports i WHERE
+                NOT EXISTS (SELECT 1 FROM wz.rooms WHERE id=i.room_id) OR
+                NOT EXISTS (SELECT 1 FROM wz.characters WHERE id=i.character_id)""")
+            db.execute("""UPDATE wz.chat_imports i SET enabled=false WHERE enabled AND NOT EXISTS (
+                SELECT 1 FROM wz.room_members m WHERE m.room_id=i.room_id AND m.character_id=i.character_id)""")
         rev = db.execute("UPDATE wz.state SET revision=revision+1 RETURNING revision").fetchone()[0]
     result = {"revision":rev}
     if path == "/store/read" and rev:

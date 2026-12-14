@@ -1,0 +1,30 @@
+services:
+  api:
+    image: weizuo-local-api:2
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18765:18765"
+    environment:
+      WEIZUO_BIND: 0.0.0.0
+      WEIZUO_DB_HOST: db
+      WEIZUO_MODEL: /models/bge-zh
+      WEIZUO_HOME: /run/secrets
+    volumes:
+      - "D:/all code/woani/围坐/web:/app/web:ro"
+      - ./models/bge-zh:/models/bge-zh:ro
+      - ./weizuo-password.txt:/run/secrets/weizuo-password.txt:ro
+      - ./pairing-code.txt:/run/secrets/pairing-code.txt:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "health.py"]
+      interval: 30s
+      start_period: 15s
+      start_interval: 2s
+      timeout: 8s
+      retries: 3

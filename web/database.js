@@ -28,6 +28,11 @@ async function request(action, body = {}) {
   return res.json();
 }
 
+export function memoryRequest(action, data) {
+  if (!postgres) throw Error('请先切换到 PostgreSQL。');
+  return request('memory/' + action, data);
+}
+
 function status(text) { $('store-status').textContent = text; }
 function notify(text) {
   $('store-rescue').hidden = !text;
