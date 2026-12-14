@@ -1,10 +1,10 @@
-import {initMessenger} from './messenger.js';
+import {initMessenger} from './messenger.js?v=20261214-dm';
 import {initPlay,skillText} from './play.js';
 import {limits,meter,reserve,pooled} from './limits.js';
 import {initDates,clearDates} from './dates.js';
 import {restrict,preferences,eyes} from './people.js';
 import {initCircle, partsOf, scopeFor, button, el} from './circle.js';
-import {initTable, forgetThreads,deliverPrivate,refreshInbox} from './table.js?v=20261214-archive';
+import {initTable, forgetThreads,deliverPrivate,refreshInbox} from './table.js?v=20261214-dm';
 import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech, refreshRoomUsage, retainDailyCost} from './usage.js?v=20261212-pace';
 import {initCast, moodBadge, openPair} from './cast.js?v=20261212-pace';
 import {archiveContext, archiveStatus} from './role-archive.js?v=20261214-archive';
@@ -1647,12 +1647,13 @@ $('stop').onclick = $('stop-log-discussion').onclick = () => {
 };
 $('compose').onsubmit = send;
 draft.oninput = updateControls;
-draft.onkeydown = (event) => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+for (const input of [draft, $('aside-text')]) {
+  input.onkeydown = event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    $('compose').requestSubmit();
-  }
-};
+    if (!event.repeat && input.value.trim()) input.form.requestSubmit();
+  };
+}
 for (const button of document.querySelectorAll('[data-draft]')) {
   button.onclick = () => {
     draft.value = button.dataset.draft;

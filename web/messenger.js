@@ -13,43 +13,48 @@ function lastMessage(id) {
 
 export function initMessenger(ctx) {
   const {element, avatar, graphic, state} = ctx;
-  const picker = $('emoji-list'), draft = $('draft');
-  function showEmoji(open) {
-    picker.hidden = !open;
-    $('emoji').setAttribute('aria-expanded',String(open));
-    if (open) {
-      ctx.hideMentions();
-      picker.firstElementChild.focus();
-    }
-  }
-  for (const face of '😊 😄 😂 🤣 🥹 😍 🤔 😮 😭 😅 🙃 😎 🥳 🤗 😴 👀 👍 👏 🙌 🤝 🙏 ✨ ❤️ 🔥 🎉 💡 ☕ 🍀 🎨 🐱'.split(' ')) {
-    const pick = element('button','',face);
-    pick.type = 'button';
-    pick.onclick = () => {
-      const {selectionStart:start,selectionEnd:end} = draft;
-      if (draft.value.length - (end-start) + face.length <= draft.maxLength) {
-        draft.setRangeText(face,start,end,'end');
-        draft.dispatchEvent(new Event('input',{bubbles:true}));
+  function attachPicker(trigger, draft) {
+    const picker = $(trigger.id + '-list');
+    function showEmoji(open) {
+      picker.hidden = !open;
+      trigger.setAttribute('aria-expanded',String(open));
+      if (open) {
+        if (draft.id === 'draft') ctx.hideMentions();
+        picker.firstElementChild.focus();
       }
-      showEmoji(false);
-      draft.focus();
-    };
-    picker.append(pick);
-  }
-  $('emoji').onclick = () => showEmoji(picker.hidden);
-  document.addEventListener('pointerdown',e=>{
-    if (!picker.hidden && !e.target.closest('#emoji-list,#emoji')) showEmoji(false);
-  });
-  document.addEventListener('keydown',e=>{
-    if (!picker.hidden && e.key === 'Escape') {
-      e.preventDefault();
-      showEmoji(false);
-      draft.focus();
     }
-  },true);
-  $('compose').addEventListener('focusin',e=>{
-    if (!picker.hidden && !e.target.closest('#emoji-list,#emoji')) showEmoji(false);
-  });
+    for (const face of '😊 😄 😂 🤣 🥹 😍 🤔 😮 😭 😅 🙃 😎 🥳 🤗 😴 👀 👍 👏 🙌 🤝 🙏 ✨ ❤️ 🔥 🎉 💡 ☕ 🍀 🎨 🐱'.split(' ')) {
+      const pick = element('button','',face);
+      pick.type = 'button';
+      pick.onclick = () => {
+        const {selectionStart:start,selectionEnd:end} = draft;
+        if (draft.value.length - (end-start) + face.length <= draft.maxLength) {
+          draft.setRangeText(face,start,end,'end');
+          draft.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        showEmoji(false);
+        draft.focus();
+      };
+      picker.append(pick);
+    }
+    trigger.onclick = () => showEmoji(picker.hidden);
+    document.addEventListener('pointerdown',e=>{
+      if (!picker.hidden && !picker.contains(e.target) && !trigger.contains(e.target)) showEmoji(false);
+    });
+    document.addEventListener('keydown',e=>{
+      if (!picker.hidden && e.key === 'Escape') {
+        e.preventDefault();
+        showEmoji(false);
+        draft.focus();
+      }
+    },true);
+    document.addEventListener('focusin',e=>{
+      if (!picker.hidden && !picker.contains(e.target) && !trigger.contains(e.target)) showEmoji(false);
+    });
+    draft.closest('dialog')?.addEventListener('close',()=>showEmoji(false));
+  }
+  attachPicker($('emoji'), $('draft'));
+  attachPicker($('aside-emoji'), $('aside-text'));
   const filter = $('list-filter'), directory = $('directory'), inspector = $('inspector');
   let contactId;
   function filterRows() {

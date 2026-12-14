@@ -14,9 +14,9 @@
 <link rel="stylesheet" href="./life.css?v=20261212-life">
 <link rel="stylesheet" href="./chat-import.css?v=20261214-folder">
 <link rel="stylesheet" href="./rhythm.css?v=20261212-pace">
-<link rel="stylesheet" href="./table.css?v=20261214-table">
+<link rel="stylesheet" href="./table.css?v=20261214-dm">
 <link rel="stylesheet" href="./circle.css">
-<link rel="stylesheet" href="./messenger.css?v=20261214">
+<link rel="stylesheet" href="./messenger.css?v=20261214-dm">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
@@ -190,14 +190,27 @@
   <p class="detail">私聊跨本房间的会话保留。悄悄话只在当前会话内保留，附带最近 8 条公开发言。</p>
 </dialog>
 <dialog id="aside-chat" aria-labelledby="aside-title">
-  <div class="dialoghead"><h2 id="aside-title"></h2><button class="icon close" aria-label="关闭私聊">×</button></div>
-  <p class="detail" id="aside-note"></p>
-  <div id="aside-history" role="log"></div>
-  <button id="relay">请他转达</button>
+  <header class="dm-head">
+    <div id="aside-portrait"></div>
+    <div class="dm-identity"><h2 id="aside-title"></h2><small id="aside-scope"></small></div>
+    <button id="aside-info" class="icon" aria-label="对话详情" title="对话详情" aria-expanded="false" aria-controls="aside-details"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#more"/></svg></button>
+    <button class="icon close" aria-label="关闭私聊">×</button>
+  </header>
+  <div id="aside-details" hidden>
+    <p class="detail" id="aside-note"></p>
+    <button id="aside-clear">清空聊天记录</button>
+  </div>
+  <div id="aside-history" role="log" tabindex="0" aria-label="私密消息记录"></div>
+  <p id="aside-status" role="status"></p>
   <form id="aside-form">
-    <textarea id="aside-text" rows="2" maxlength="4000" required aria-label="私密消息" placeholder="只发给对方…"></textarea>
-    <p id="aside-status" role="status"></p>
-    <div class="dialog-actions"><button type="button" id="aside-clear">清空记录</button><button id="aside-stop" type="button" hidden>停止</button><button id="aside-send" class="primary">发送</button></div>
+    <textarea id="aside-text" rows="1" maxlength="4000" required aria-label="私密消息" placeholder="只发给对方…" enterkeyhint="send"></textarea>
+    <div class="dm-tools">
+      <button type="button" id="aside-emoji" title="表情" aria-label="表情" aria-expanded="false" aria-controls="aside-emoji-list"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#smile"/></svg></button>
+      <button type="button" id="relay"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#reply"/></svg>转达</button>
+      <small>Enter 发送　Shift + Enter 换行</small>
+      <button id="aside-stop" type="button" hidden>停止</button><button id="aside-send" class="primary">发送</button>
+    </div>
+    <div id="aside-emoji-list" role="group" aria-label="私聊表情" hidden></div>
   </form>
 </dialog>
 <dialog id="rooms-dialog" aria-labelledby="rooms-title">
@@ -610,5 +623,5 @@
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261214-save"></script>
+<script type="module" src="./app.js?v=20261214-dm"></script>
 </body></html>

@@ -95,7 +95,7 @@ def check(browser, url):
     page.locator('.whisper').first.click()
     queue.append('收到悄悄话')
     page.locator('#aside-text').fill('小窗暗号768')
-    click('aside-send')
+    page.locator('#aside-text').press('Enter')
     expect(page.locator('#aside-history')).to_contain_text('收到悄悄话')
     assert '继续聊' in prompt(-1) and '私人暗号582' not in prompt(-1)
     page.locator('#aside-chat .close').click()

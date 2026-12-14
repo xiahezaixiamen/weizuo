@@ -23,7 +23,7 @@ export function refreshInbox(ctx) {
 export function deliverPrivate(ctx,role,message) {
   const key=dmKey(ctx.state().room,role);
   const history=JSON.parse(localStorage.getItem(key)||'[]');
-  localStorage.setItem(key,JSON.stringify([...history,{...message,unread:true}]));
+  localStorage.setItem(key,JSON.stringify([...history,{time:Date.now(),...message,unread:true}]));
   refreshInbox(ctx);
 }
 
@@ -98,36 +98,94 @@ export function initTable(ctx) {
     } catch { return ctx.report('无法读取私密记录。'); }
     $('aside-title').textContent = (whisper ? '悄悄话 · ' : '私聊 · ') + role.name;
     const reason = archiveStatus(room,selectedChat,role.id);
+    $('aside-portrait').replaceChildren(avatar(role));
+    $('aside-scope').textContent = (whisper ? '附带最近 8 条群消息' : '不附带群聊记录') +
+      (reason ? ' · 未启用档案' : ' · 已启用角色档案');
+    showDetails(false);
+    $('aside-text').placeholder = '发消息给' + role.name + '…';
     $('aside-note').textContent = (reason ? reason+'。' : '已启用本房间的角色档案，相关片段随消息发送。') +
        (whisper ? '仅当前会话，附带最近 8 条公开发言。' : '本房间内独立保存，不附带群聊。') +
       '向所选角色的模型发送最近 24 条私密消息。全部记录在本机明文保存至清空或删除所属空间，群聊、日志和备份不含正文。用量计入当前会话。';
     $('aside-status').textContent = '';
     $('aside-text').value = '';
+    $('aside-history').replaceChildren();
     dialog.showModal();
     render();
     $('aside-text').focus();
   }
-  function render() {
-    const list = $('aside-history');
-    list.replaceChildren(...thread.history.map(({name,text,source})=>{
-      const p = element('p');
-      p.className = name === '我' ? 'outgoing' : 'incoming';
-      p.append(element('b','',name),text);
-      if (source && state().conversations.some(c=>c.id===source.chat && c.roomId===state().room.id)) {
-        p.append(button('来自'+state().room.name+' · 看原话',()=>{dialog.close();ctx.jump(source);}));
-      }
-      return p;
-    }));
-    if (!thread.history.length) list.textContent = '只有你和' + thread.role.name + '参与这段对话。';
-    list.scrollTop = list.scrollHeight;
-    $('relay').disabled=!!running || state().roles.length<2;
-    $('relay').textContent='请'+thread.role.name+'转达';
-    $('aside-clear').disabled = !!running || !thread.history.length;
-    $('aside-send').disabled = $('aside-text').disabled = !!running;
+  function showDetails(open) {
+    $('aside-details').hidden = !open;
+    $('aside-info').setAttribute('aria-expanded',String(open));
+  }
+  $('aside-info').onclick = () => showDetails($('aside-details').hidden);
+  dialog.oncancel = event => {
+    if (!$('aside-details').hidden) {
+      event.preventDefault();
+      showDetails(false);
+      $('aside-text').focus();
+    }
+  };
+  function syncSend() {
+    $('aside-send').disabled = !!running || !$('aside-text').value.trim();
+    $('aside-send').hidden = !!running;
     $('aside-stop').hidden = !running;
   }
+  $('aside-text').oninput = syncSend;
+  function render() {
+    const list = $('aside-history');
+    const {room,roles,conversations} = state();
+    const follow = !list.childElementCount || list.scrollHeight-list.clientHeight-list.scrollTop < 48;
+    const {role,history} = thread;
+    if (!history.length) {
+      const empty = element('div','dm-empty');
+      empty.append(avatar(role),element('strong','',role.name),element('small','',role.title));
+      const starters = element('div','dm-starters');
+      for (const text of ['最近怎么样？','想听听你的看法','分享件开心的事吧']) {
+        starters.append(button(text,()=>{
+          const input = $('aside-text');
+          if (input.value.length + text.length <= input.maxLength)
+            input.setRangeText(text,input.selectionStart,input.selectionEnd,'end');
+          syncSend();
+          input.focus();
+        }));
+      }
+      empty.append(starters);
+      list.replaceChildren(empty);
+    } else {
+      if (list.querySelector('.dm-empty')) list.replaceChildren();
+      // Append without rebuilding old messages or disturbing a reader's selection.
+      for (let i=list.childElementCount; i<history.length; i++) {
+        const {name,text,source,time} = history[i];
+        const mine = name === '我';
+        const row = element('article',mine?'outgoing':'incoming');
+        const person = mine ? {name} : name===role.name ? role : roles.find(r=>r.name===name) ?? {name};
+        const copy = element('div','dm-copy');
+        const label = element('span','dm-author',name);
+        if (mine || name===role.name) label.classList.add('sr-only');
+        copy.append(label,element('div','bubble',text));
+        if (source && conversations.some(c=>c.id===source.chat && c.roomId===room.id)) {
+          copy.append(button('来自'+room.name+' · 看原话',()=>{dialog.close();ctx.jump(source);},'dm-source'));
+        }
+        if (time) {
+          const date = new Date(time), previous = new Date(history[i-1]?.time);
+          row.title = date.toLocaleString('zh-CN');
+          if (date.toDateString()!==previous.toDateString() || date-previous>300000) {
+            const day = date.toDateString()===new Date().toDateString()?'今天':date.toLocaleDateString('zh-CN');
+            row.dataset.stamp = day+' '+date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+          }
+        }
+        row.append(avatar(person),copy);
+        list.append(row);
+      }
+    }
+    if (follow || history.at(-1)?.name==='我') list.scrollTop = list.scrollHeight;
+    $('relay').disabled=!!running || roles.length<2;
+    $('relay').title='请'+role.name+'转达';
+    $('aside-clear').disabled = !!running || !history.length;
+    syncSend();
+  }
   function append(name,text) {
-    const history = [...thread.history,{name,text}];
+    const history = [...thread.history,{name,text,time:Date.now()}];
     try { localStorage.setItem(thread.key,JSON.stringify(history)); }
     catch { throw new Error('本机存储不足，未保存这条消息。'); }
     thread.history = history;
@@ -178,6 +236,7 @@ export function initTable(ctx) {
     if (!running && confirm('永久清空这段私密对话？')) {
       localStorage.removeItem(thread.key);
       thread.history = [];
+      showDetails(false);
       render();
     }
   };
@@ -200,6 +259,7 @@ export function initTable(ctx) {
     try {
       append('我',text);
       $('aside-text').value = '';
+      $('aside-text').focus();
       $('aside-status').textContent = role.name + ' 正在输入…';
       // Only a direct message from the user may draw on this role's archive.
       // Relays, votes and games also use sideRequest and must not inherit it.
@@ -219,7 +279,7 @@ export function initTable(ctx) {
     } finally {
       if (running === controller) {
         running = undefined;
-        if (thread) { render(); $('aside-text').focus(); }
+        if (thread) render();
       }
     }
   };
