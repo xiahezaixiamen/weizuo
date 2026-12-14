@@ -1,8 +1,8 @@
 // Cache the published UI only. No chat requests, user data or third-party hosts.
 const prefix = 'weizuo-shell-' + self.registration.scope + '-';
-const current = prefix + '20261212-pace-1';
+const current = prefix + '20261214-messenger-1';
 const assets = [
-  './', 'index.html', 'style.css', 'studio.css', 'app.js', 'chat-log.js', 'conversation.js',
+  './', 'index.html', 'style.css', 'messenger.css', 'messenger.js', 'table.css', 'circle.js', 'people.js', 'dates.js', 'limits.js', 'play.js', 'circle.css', 'table.js', 'studio.css', 'app.js', 'chat-log.js', 'conversation.js',
   'personal-info.js', 'voice.js', 'library.js', 'backups.js', 'studio.js', 'manifest.webmanifest',
   'billing.js', 'usage.js', 'usage.css', 'portraits.js', 'relations.js',
   'life.js', 'life.css', 'cast.js', 'initiative.js',

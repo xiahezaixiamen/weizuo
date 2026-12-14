@@ -33,7 +33,7 @@ function section(title, content, id, openIds) {
 function showCall(call, openIds) {
   const status = (call.finished ? ((call.finished - call.started) / 1000).toFixed(1) + ' 秒 · ' : '') + labels[call.status];
   const body = dom('div', undefined, 'log-call-body');
-  body.append(dom('small', date.format(call.started) + ' · ' + (call.thinking ? '思考模式' : '快速回复')));
+  body.append(dom('small', date.format(call.started) + ' · ' + (call.model ? call.model+' · ' : '') + (call.thinking ? '思考模式' : '快速回复')));
   if (call.usage) {
     const u = call.usage;
     body.append(dom('p', u.total == null ? '接口未返回用量' :
@@ -68,7 +68,7 @@ function render() {
     const calls = round.calls.filter((call) => !filter.value || call.role === filter.value);
     if (!calls.length) continue;
     const body = dom('div', undefined, 'log-round-body');
-    body.append(dom('small', round.model), dom('p', round.message, 'log-text'));
+    body.append(dom('small', [...new Set(calls.map(c=>c.model || round.model))].join(' / ')), dom('p', round.message, 'log-text'));
     if (round.omitted) body.append(dom('small', '本轮较早的 ' + round.omitted + ' 条请求日志已滚动清理。'));
     body.append(...calls.map((call) => showCall(call, openIds)));
     const title = date.format(round.time) + ' · ' + round.message.replace(/\s+/gu, ' ').slice(0, 44);

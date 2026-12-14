@@ -93,6 +93,11 @@ function editRoom(current) {
   $('delete-room').hidden = !current || rooms.length === 1;
   $('room-error').textContent = '';
   checkList('space-members', roster, (current ?? room).members);
+  $('newcomer-label').hidden=!current;
+  $('join-view').value='inherit';
+  $('join-brief').value='';
+  $('join-brief').hidden=true;
+  $('join-view').onchange=()=>{ $('join-brief').hidden=$('join-view').value!=='brief'; };
   $('room-editor').showModal();
 }
 
@@ -108,7 +113,10 @@ async function saveRoom(event) {
   if (new Set(roster.filter(r => members.includes(r.id)).map(r => r.name)).size !== members.length) return fail('同一房间内不能选择重名成员。');
   const updated = {...(editingRoom ?? newRoom(name, members)), name, members, rules: $('space-rules').value.trim(), mode: $('space-mode').value};
   try {
-    if (editingRoom) ctx.updateRoom(updated);
+    if (editingRoom) {
+      if ($('join-view').value==='brief' && !$('join-brief').value.trim()) return fail('请填写给新成员的背景。');
+      ctx.updateRoom(updated,[],roster,{mode:$('join-view').value,brief:$('join-brief').value.trim()});
+    }
     else {
       const chat = ctx.newConversation(updated.id);
       if (!await ctx.changeConversation(chat.id, [chat, ...conversations], undefined, [...rooms, updated])) return fail('保存失败，请检查本地存储空间。');

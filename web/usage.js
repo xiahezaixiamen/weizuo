@@ -183,7 +183,7 @@ function open() {
   select.replaceChildren(new Option('本房间 · 全部会话', 'room'), new Option('本房间 · 今天', 'today'),
     new Option('本房间 · 本周', 'week'), new Option('本房间 · 本月', 'month'),
     new Option('当前会话', 'all'), ...ids.map((id, i) => {
-    const text = typeof id === 'string' ? '角色主动聊天' : ledger.messages[id]?.text?.replace(/\s+/g,' ').slice(0,24) ?? '';
+    const text = typeof id === 'string' ? (id.startsWith('side-') ? '私密对话 / 玩法' : '角色主动聊天') : ledger.messages[id]?.text?.replace(/\s+/g,' ').slice(0,24) ?? '';
     return new Option((i ? '第 ' + (ids.length-i) + ' 轮' : '本轮') + ' · ' + text, id);
   }));
   select.add(new Option('本房间 · 主动聊天','auto'));

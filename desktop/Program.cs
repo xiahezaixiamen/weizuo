@@ -57,6 +57,8 @@ internal sealed class RoomWindow : Form
                         if (smoke) { Exit(0); return; }
                         if (startHidden) Hide();
                     }
+                    if (signal == "appointment" && !smoke && notify.Checked && !Visible)
+                        tray.ShowBalloonTip(3000,"围坐","有约定到期，打开围坐查看。",ToolTipIcon.Info);
                     if (signal == "new-round" && notify.Checked && !Visible)
                         tray.ShowBalloonTip(3000,"围坐","群里有了新消息，双击托盘图标查看。",ToolTipIcon.Info);
                 };

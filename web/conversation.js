@@ -83,12 +83,30 @@ export function readDecision(content) {
   return {text: field('text'), replyTo: field('replyTo'), next: field('next'), remember: field('remember'),
     stance: field('stance'), mood: field('mood'), delivery: field('delivery') === 'voice' ? 'voice' : 'text',
     life: field('life'), quote: field('quote').slice(0,80), like: decision.like === true,
-    end: decision.end === true};
+    privateToUser:field('privateToUser').slice(0,2000),wait: decision.waitForHuman === true, end: decision.end === true};
 }
 
 function addressedByName(roles, text) {
   return roles.find(({name}) => text.includes('@' + name) || text.includes('＠' + name)
     || (text.startsWith(name) && /^[，,、：:\s你呢]/u.test(text.slice(name.length))));
+}
+
+// A follow-up to a single speaker keeps the floor. Never infer an addressee
+// from the last message alone after a multi-person exchange.
+export function continuation(roles, messages, text) {
+  const lastUser = messages.findLastIndex(m => m.name === '我');
+  const replies = messages.slice(lastUser + 1).filter(m => m.roleId && !m.proactive);
+  if (!replies.length || text.length > 90 || /换个|新话题|大家|各位|你们|另外一|^对了/.test(text)) return;
+  const query = terms(text);
+  if (/刚才|提到|说的|那个|这个|方案|[？?]/.test(text)) {
+    const hits = new Set(replies.filter(m => indexedWords(m).filter(w => query.has(w)).length >= 2)
+      .map(m => m.roleId));
+    if (hits.size === 1) return roles.find(r => hits.has(r.id));
+  }
+  if (new Set(replies.map(m => m.roleId)).size !== 1) return;
+  if (/^(那|嗯|行|好|对|可以|继续|为什么|展开|你说|还有呢|具体|比如|怎么|弄一个|来一个|说说|再|能否|请细说)|是不是|怎么办|贵吗|你刚才|你觉得|[吗呢么][？?]?$/.test(text)) {
+    return roles.find(r => r.id === replies[0].roleId);
+  }
 }
 
 function leastRecent(roles, messages, acquainted) {
@@ -108,8 +126,7 @@ export async function runChat(roles, messages, {directed, discuss, single, acqua
   const limit = discuss ? Math.max(8, required.length + 1) : directed ? required.length : single ? 1 : 5;
   const eligible = (role) => !passed.has(role) && (counts.get(role) ?? 0) < (discuss ? 3 : 2);
   const text = messages.at(-1).text;
-  const previous = roles.find((role) => role.name === messages.at(-2)?.name);
-  let next = addressedByName(roles, text) ?? (/^(那|对|嗯|行|好|可以|继续|为什么|展开|你说|还有呢)/u.test(text) ? previous : null);
+  let next = addressedByName(roles, text);
   let last;
   let sent = 0;
   let quiet = 0;
@@ -123,7 +140,13 @@ export async function runChat(roles, messages, {directed, discuss, single, acqua
       mandatory: Boolean(addressed) || !sent, discuss,
       peers: peers.map(({name, title}) => ({name, title}))
     });
-    if (!result) break; // cancelled, failed or stopped
+    if (!result) break; // cancelled or stopped
+    if (result.failed) {
+      passed.add(role);
+      next = undefined;
+      if ((single && !directed) || (directed && !required.length) || (!directed && passed.size >= 2)) break;
+      continue;
+    }
     next = peers.find((item) => item.name === result.next) ?? addressedByName(peers, result.text);
     if (!result.text) {
       passed.add(role);

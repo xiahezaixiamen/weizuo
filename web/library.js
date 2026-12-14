@@ -49,7 +49,7 @@ function keywords(text) {
   return new Set([...text.toLowerCase().matchAll(/[a-z0-9]+|(?=(\p{Script=Han}{2}))/gu)].map(m => m[1] || m[0]));
 }
 
-export function roomHistory(room, chats, liveId, liveMessages) {
+export function roomHistory(room, chats, liveId, liveMessages, starts = {}) {
   const allowed = new Set(chats.filter(c => c.roomId === room.id).map(c => c.id));
   const histories = new Map();
   return id => {
@@ -63,9 +63,11 @@ export function roomHistory(room, chats, liveId, liveMessages) {
         messages = [];
       }
       // Keep source indexes intact without modifying the open conversation.
-      if (room.omitted[id]?.length) {
+      const cut = Math.max(starts[id] || 0, room.topics?.[id]?.at(-1)?.at || 0);
+      if (cut || room.omitted[id]?.length) {
         messages = messages.slice();
-        for (const i of room.omitted[id]) messages[i] = null;
+        messages.fill(null,0,cut);
+        for (const i of room.omitted[id] ?? []) messages[i] = null;
       }
       histories.set(id, messages);
     }

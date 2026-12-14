@@ -25,7 +25,7 @@ function capture(single) {
   // without including roles that have only participated in other rooms.
   const referenced = new Set();
   const archived = spaces.map(r => {
-    for (const id of [...r.members, ...Object.keys(r.privateNotes), ...Object.keys(r.chatProfiles ?? {})]) referenced.add(id);
+    for (const id of [...r.members,...(r.kits??[]).map(k=>k.owner),...Object.keys(r.access??{}), ...Object.keys(r.privateNotes), ...Object.keys(r.chatProfiles ?? {})]) referenced.add(id);
     for (const f of r.facts) {
       for (const id of [f.owner, f.other, ...f.audience ?? []]) referenced.add(id);
     }
@@ -175,6 +175,7 @@ async function restore(data) {
   }
   const mapId = id => roleIds.get(id);
   const spaces = [...rooms], added = [], writes = [];
+  const idsForAccess=new Set(data.roles.map(r=>r.id));
   for (const item of data.rooms) {
     const id = uid();
     const chatIds = new Map(item.chats.map(c => [c.id, uid()]));
@@ -182,9 +183,9 @@ async function restore(data) {
     for (const chat of item.chats) {
       const chatId = chatIds.get(chat.id);
       added.push({id: chatId, title: chat.title, roomId: id, ...(chat.manualTitle === true ? {manualTitle: true} : {})});
-      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood, replyIndex, proactive,trigger}) => ({
+      const history = chat.messages.map(({name, text, tone, time, roleId, replyTo, delivery, mood, replyIndex, proactive,trigger,batch}) => ({
         name, text, tone: ctx.tones.includes(tone) ? tone : 'me', time, roleId: mapId(roleId), replyTo,
-        replyIndex, proactive: proactive === true || undefined,
+        batch:typeof batch==='string'?batch:undefined,replyIndex, proactive: proactive === true || undefined,
         trigger:proactive && string(trigger,12) ? trigger : undefined,
         ...(delivery === 'voice' ? {delivery, mood} : {})
       }));
@@ -201,6 +202,24 @@ async function restore(data) {
       source: f.source && {chat: chatIds.get(f.source.chat), index: f.source.index}
     }));
     spaces.push({id, name: uniqueName(item.name, spaces.map(r => r.name), 30), mode: item.mode, rules: item.rules,
+      width:[1,2,3,4,6,8,12].includes(item.width)?item.width:4,
+      cap:Number.isSafeInteger(item.cap)&&item.cap>=0&&item.cap<=1e11?item.cap:0,
+      joinMode:['now','brief'].includes(item.joinMode)?item.joinMode:'all',
+      joinBrief:string(item.joinBrief,600)?item.joinBrief:'',
+      styles:Object.fromEntries(item.members.map(id=>[mapId(id),['short','one'].includes(item.styles?.[id])?item.styles[id]:'normal'])),
+      kits:(item.kits??[]).slice(0,8).map(k=>{
+        ensure(string(k.name,30)&&string(k.rules,2000)&&(!k.owner||idsForAccess.has(k.owner)));
+        return {name:k.name,rules:k.rules,owner:mapId(k.owner)||'',enabled:false};
+      }),
+      access:Object.fromEntries(Object.entries(item.access??{}).map(([key,a])=>{
+        ensure(idsForAccess.has(key) && time(a.time) && plain(a.starts) && string(a.brief??'',600));
+        return [mapId(key),{time:a.time,brief:a.brief||'',starts:Object.fromEntries(item.chats.map(c=>{
+          const start=a.starts[c.id]??0;
+          ensure(Number.isInteger(start) && start>=0 && start<=c.messages.length);
+          return [chatIds.get(c.id),start];
+        }))}];
+      })),
+      topics:Object.fromEntries(item.chats.map(c=>[chatIds.get(c.id),(item.topics?.[c.id]??[]).filter(t=>Number.isInteger(t.at)&&t.at>=0&&t.at<=c.messages.length).map(t=>({at:t.at,blank:!!t.blank}))])),
       members: item.members.map(mapId), facts, omitted,
       chatProfiles: Object.fromEntries(Object.entries(item.chatProfiles ?? {}).map(([key, p]) => [
         mapId(key), {seen:p.seen, docs:Object.fromEntries(Object.keys(sections).map(k => [k,p.docs[k] ?? '暂无依据']))}

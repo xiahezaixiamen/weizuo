@@ -1,0 +1,41 @@
+.circle-nav,.strip,.choice-row {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.circle-nav {margin:12px 0}
+.circle-nav button,.choice-row button {flex:1 1 auto}
+.circle-nav button,.strip {background:var(--wash);color:var(--brand)}
+.strip {padding:6px 10px;margin-bottom:6px;border-radius:12px;font-size:.84rem}
+.strip span {flex:1;min-width:90px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.strip button,.message-head .more-action {font-size:.8rem;padding:4px 7px}
+.message-head .more-action {color:var(--muted);letter-spacing:1px}
+#circle-content,.circle-stack {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#circle-content {margin-top:16px}
+#circle-content label {display:grid;gap:6px;min-width:0}
+#circle-content label:has(input[type=checkbox]) {display:flex;align-items:center}
+#circle-content input[type=checkbox] {accent-color:var(--brand);width:17px;height:17px}
+#circle-content button {overflow-wrap:anywhere}
+.circle-card {background:var(--paper);padding:12px 14px;border-radius:12px;display:grid;gap:7px;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}
+.circle-card small, .circle-note {color:var(--muted);font-size:.82rem}
+.circle-results {display:grid;gap:8px;max-height:43dvh;overflow:auto}
+.topic-break {display:flex;align-items:center;gap:12px;justify-content:center;color:var(--muted);font-size:.8rem;margin:20px 0}
+.topic-break:before,.topic-break:after {content:"";height:1px;background:var(--line);flex:1}
+#messages .message:has(.topic-break) {flex-wrap:wrap}
+#messages .topic-break {flex-basis:100%;margin:8px 0 14px}
+#circle-dialog {width:min(560px,calc(100% - 28px))}
+#circle-content h3 {font-size:.98rem;margin:4px 0}
+#circle-content .danger {color:#aa2744}
+
+.message.topic-start {flex-wrap:wrap}
+.message.topic-start::before {content:'──　新话题　──';flex-basis:100%;text-align:center;font-size:.8rem;color:var(--muted);margin:10px 0}
+
+.whisper-date {padding:3px 5px;color:var(--brand);font-size:.77rem}
+#circle-content .circle-stack {max-height:36dvh;overflow:auto}
+#circle-content input[type=file] {max-width:100%}
+#circle-content input[type=checkbox] {flex:none}
+#table-dialog .table-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#table-dialog .table-actions button {justify-content:flex-start}
+#circle-content label:has(select) {grid-template-columns:minmax(100px,1fr) minmax(0,1.5fr);align-items:center}
+@media(max-width:500px){
+  #table-dialog .table-actions button {padding:10px;font-weight:600}
+  #table-dialog .table-actions small {font-size:.74rem}
+  #circle-content .choice-row button {padding-inline:7px}
+  #meeting-bar span {flex-basis:100%}
+}

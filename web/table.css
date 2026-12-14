@@ -1,0 +1,36 @@
+#retries, .table-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#retries { max-height:80px; overflow:auto; }
+#retries button { color:var(--brand); background:var(--wash); margin-bottom:4px; }
+.table-actions { margin:16px 0; }
+.table-actions button { flex:1 1 190px; flex-direction:column; align-items:flex-start; text-align:left; padding:14px; gap:6px; }
+.table-actions small { color:var(--muted); line-height:1.55; font-weight:400; }
+.tools { flex-wrap:wrap; }
+@media(max-width:560px) {
+  .tools :is(#continuous,#voice,#at,#stop) span { display:none; }
+}
+
+#contacts { justify-content:center; color:var(--brand); font-weight:550; margin-top:5px; }
+#table-dialog .detail, #address-book .detail { margin-top:12px; }
+#chair { margin:6px 0 10px; }
+.contact { display:flex; align-items:center; gap:7px; padding:10px 0; border-bottom:1px solid var(--line); }
+.contact strong { flex:1; overflow-wrap:anywhere; }
+.contact button { flex:none; padding:7px; }
+.whisper { color:var(--brand); font-size:.75rem; padding:4px; }
+#aside-history { background:var(--paper); border-radius:14px; margin:14px 0; padding:14px; height:min(38dvh,380px); overflow:auto; }
+#aside-history p { margin:0 0 14px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#aside-history b { display:block; color:var(--brand); font-size:.8rem; margin-bottom:3px; }
+#aside-status { color:var(--muted); font-size:.85rem; }
+#aside-status:empty { display:none; }
+
+.role-model, .session-member { display:grid; grid-template-columns:minmax(84px,1fr) minmax(0,2fr); gap:10px; align-items:center; margin-top:8px; overflow-wrap:anywhere; }
+.session-member label { display:flex; align-items:center; gap:7px; }
+.session-member input[type=checkbox] { flex:none; accent-color:var(--brand); }
+#session { width:min(560px,calc(100% - 28px)); }
+#session-fields textarea, #session-review textarea { margin:5px 0 10px; }
+#session-fields h3 { margin:4px 0; font-size:.95rem; }
+#session-status { font-size:.86rem; color:var(--brand); }
+#session-results { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--paper); border-radius:12px; padding:14px; max-height:35dvh; overflow:auto; }
+#session-results:empty, #session-status:empty { display:none; }
+#session-results p + p { margin-top:10px; }
+#session-form .dialog-actions { padding-block:5px; }
+#session-form .dialog-actions button { font-size:.85rem; }

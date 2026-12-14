@@ -37,6 +37,7 @@ export function unfinished(room, chat, messages, now = Date.now()) {
   const omitted = new Set(room.omitted[chat]);
   for (let i=messages.length-1; i>=Math.max(0,messages.length-100); i--) {
     const m = messages[i];
+    if (i<(room.topics?.[chat]?.at(-1)?.at??0)) break;
     if (omitted.has(i) || !m.time || now-m.time > 7*86400000 || m.proactive) continue;
     if (m.name !== '我' && !m.roleId) continue;
     const plan = /明天|明早|明晚|周末|下次|改天|回头|等我|之后再|约好|答应|接着聊|记得问|今天.*(?:考试|面试|比赛)/.test(m.text);
@@ -61,12 +62,15 @@ export function pickStarter(state, guard, plan, manual, now = Date.now()) {
   const last = messages.findLast(m => m.name === '我');
   const recent = messages.slice(-12);
   const ranked = candidates.map(role => {
-    const task = pending.find(t => t.role === role.id || (!t.role && t.text.includes(role.name))) ??
-      pending.find(t => !t.role && !roles.some(r => t.text.includes(r.name)));
-    const story = room.facts.findLast(f => f.scope === 'story' && f.owner === role.id &&
+    const access=room.access?.[role.id];
+    const allowed=pending.filter(t=>t.index >= (access?.starts?.[selectedChat]??0));
+    const task = allowed.find(t => t.role === role.id || (!t.role && t.text.includes(role.name))) ??
+      allowed.find(t => !t.role && !roles.some(r => t.text.includes(r.name)));
+    const facts=room.topics?.[selectedChat]?.at(-1)?.blank?[]:room.facts.filter(f=>!access || f.time>=access.time && (!f.source || f.source.index >= (access.starts[f.source.chat]??0)));
+    const story = facts.findLast(f => f.scope === 'story' && f.owner === role.id &&
       !guard.used.includes(f.id) && now-eventTime(f) < 3*86400000 &&
       (!f.source || !room.omitted[f.source.chat]?.includes(f.source.index)));
-    const latest = room.facts.findLast(f => f.scope === 'relation' && f.other === role.id && f.category === '质疑' &&
+    const latest = facts.findLast(f => f.scope === 'relation' && f.other === role.id && f.category === '质疑' &&
       !guard.used.includes(f.id) && now-eventTime(f) < 12*3600000 && roles.some(r => r.id === f.owner));
     const seed = task ? {id:task.id,label:'约定跟进',text:task.author+'之前说过「'+task.text+'」。问问后续，不假设结果。'} :
       plan.social && latest ? {id:latest.id,label:'分歧后续',text:'温和地回应'+roles.find(r=>r.id===latest.owner).name+'的观点「'+latest.text.slice(0,70)+'」。'} :

@@ -14,17 +14,40 @@
 <link rel="stylesheet" href="./life.css?v=20261212-life">
 <link rel="stylesheet" href="./chat-import.css?v=20261212-import">
 <link rel="stylesheet" href="./rhythm.css?v=20261212-pace">
+<link rel="stylesheet" href="./table.css?v=20261214-table">
+<link rel="stylesheet" href="./circle.css">
+<link rel="stylesheet" href="./messenger.css?v=20261214">
 </head>
 <body>
 <aside id="side" aria-label="会话与成员">
-  <div class="brand"><img width="36" height="36" src="./mark.svg" alt="">围坐<button id="close-side" class="icon" aria-label="关闭侧栏">×</button></div>
-  <button id="open-rooms" type="button" aria-haspopup="dialog" title="切换或管理房间" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#room"/></svg><span id="room-name">日常客厅</span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
-  <button id="new-chat" type="button" class="primary" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg>新建会话</button>
-  <h2 id="conversation-heading">最近会话</h2>
-  <nav id="conversations" aria-labelledby="conversation-heading"></nav>
-  <div class="member-head"><h2>房间成员</h2><button id="open-cast" aria-haspopup="dialog" disabled>角色中心</button><button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg></button></div>
-  <div id="members"></div>
-  <footer><button id="open-backup" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg>备份与恢复</button><button id="install" hidden>安装围坐</button></footer>
+  <nav class="rail" aria-label="围坐导航">
+    <button id="open-personal" aria-label="个人信息" aria-haspopup="dialog" disabled><img width="36" height="36" src="./mark.svg" alt="围坐"></button>
+    <button id="show-chats" title="会话" aria-label="会话" aria-pressed="true"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#chat"/></svg></button>
+    <button id="show-people" disabled title="通讯录" aria-label="通讯录" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#members"/></svg></button>
+    <button id="open-library" title="记忆宫殿与角色关系" aria-label="记忆宫殿与角色关系" disabled aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg></button>
+    <button id="open-log" title="群聊日志" aria-label="群聊日志" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#log"/></svg></button>
+    <div class="rail-space"></div>
+    <button id="install" title="安装围坐" aria-label="安装围坐" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#down"/></svg></button>
+    <button id="open-backup" title="备份与恢复" aria-label="备份与恢复" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg></button>
+    <button id="settings" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#settings"/></svg><span class="sr-only">配置 DeepSeek</span></button>
+  </nav>
+  <div class="list-pane">
+    <div class="finder">
+      <label class="lookup"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#search"/></svg><input id="list-filter" type="search" placeholder="搜索会话或成员" aria-label="搜索会话或成员" autocomplete="off"></label>
+      <button id="new-chat" title="新建会话" aria-label="新建会话" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#create"/></svg></button>
+      <button id="close-side" class="icon" aria-label="关闭侧栏">×</button>
+    </div>
+    <button id="open-rooms" type="button" aria-haspopup="dialog" title="切换或管理房间" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#room"/></svg><span id="room-name">日常客厅</span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+    <h2 id="conversation-heading" class="sr-only">最近会话</h2>
+    <nav id="conversations" aria-labelledby="conversation-heading"></nav>
+    <div class="member-head">
+      <button id="contacts" disabled>联系人 · 私聊</button>
+      <button id="open-cast" aria-haspopup="dialog" disabled>角色中心</button>
+      <button type="button" id="add-role" class="icon" aria-label="添加角色" title="添加角色"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#plus"/></svg></button>
+    </div>
+    <div id="members"></div>
+    <p id="no-results" role="status" hidden>没有找到匹配项</p>
+  </div>
 </aside>
 <button id="shade" aria-label="关闭侧栏" tabindex="-1" hidden></button>
 <main>
@@ -32,17 +55,16 @@
     <button id="menu" class="icon" aria-label="打开侧栏" aria-controls="side" aria-expanded="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#menu"/></svg></button>
     <div class="chat-heading"><strong id="conversation-title">公共客厅</strong><small><svg class="glyph" aria-hidden="true"><use href="./icons.svg#members"/></svg><span id="compact-room"></span><span id="count"></span></small></div>
     <div class="top-actions">
-      <button id="open-library" type="button" aria-haspopup="dialog" title="记忆宫殿与角色关系" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><span>记忆</span></button>
-      <button id="open-log" type="button" aria-haspopup="dialog" title="群聊日志"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#log"/></svg><span>日志</span></button>
-      <button id="open-personal" type="button" aria-haspopup="dialog" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#user"/></svg><span>个人信息</span></button>
-      <button id="settings" type="button" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#settings"/></svg><span>配置 DeepSeek</span></button>
+      <button id="room-info" disabled title="群聊详情" aria-label="群聊详情" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#more"/></svg></button>
+      <button id="back-chat" hidden>返回聊天</button>
     </div>
   </header>
+  <section id="directory" aria-label="联系人资料" hidden></section>
   <div id="timeline" tabindex="0" aria-label="群聊记录">
     <section class="empty" id="empty">
-      <img class="scene" src="./room.svg" width="480" height="252" alt="">
+      <div id="welcome-faces" aria-hidden="true"></div>
       <h1>今天想聊点什么？</h1>
-      <p>大家会接着彼此的话聊，你随时可以插话。</p>
+      <p>选个话题，或用 @ 邀请一位成员先聊。</p>
       <div class="starters">
         <button data-draft="一起想几个不用花太多钱、又能让周末过得有意思的点子吧。"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#bulb"/></svg>一起想点子</button>
         <button data-draft="我在两个选择之间犹豫，想听听大家不同的看法。"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#choice"/></svg>帮我做选择</button>
@@ -58,6 +80,10 @@
   </div>
   <div id="dock">
     <button id="latest" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#down"/></svg><span>回到最新</span></button>
+    <div id="due-bar" class="strip" hidden></div>
+    <div id="meeting-bar" class="strip" hidden></div>
+    <div id="quote-bar" class="strip" hidden></div>
+    <div id="retries"></div>
     <div id="status" role="status"></div>
     <div id="voice-bar" hidden>
       <span id="voice-state" role="status">语音房间</span>
@@ -66,13 +92,17 @@
     <form id="compose">
       <textarea id="draft" rows="1" maxlength="4000" placeholder="说点什么，或 @ 点名…" aria-label="群消息"></textarea>
       <div class="tools">
-        <button type="button" id="at" aria-label="@ 点名" aria-controls="mentions" aria-expanded="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#at"/></svg><span>点名</span></button>
-        <button type="button" id="debate" aria-pressed="false" title="让大家围绕下一条消息多聊几句"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#discuss"/></svg><span>讨论</span></button>
-        <button type="button" id="continuous" aria-haspopup="dialog" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#infinity"/></svg><span>持续讨论</span></button>
+        <button type="button" id="emoji" title="表情" aria-label="表情" aria-controls="emoji-list" aria-expanded="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#smile"/></svg></button>
+        <button type="button" id="attach" title="添加本次会话的个人资料和文件" aria-label="会话附件" aria-haspopup="dialog" data-open="open-personal"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#folder"/></svg></button>
+        <button type="button" id="at" title="点名" aria-label="@ 点名" aria-controls="mentions" aria-expanded="false"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#at"/></svg><span>点名</span></button>
+        <button type="button" id="debate" aria-label="讨论" aria-pressed="false" title="让大家围绕下一条消息多聊几句"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#discuss"/></svg><span>讨论</span></button>
+        <button type="button" id="table" aria-haspopup="dialog" disabled>玩法</button>
+        <button type="button" id="continuous" title="持续讨论" aria-label="持续讨论" aria-haspopup="dialog" disabled><svg class="glyph" aria-hidden="true"><use href="./icons.svg#infinity"/></svg><span>持续讨论</span></button>
         <button type="button" id="voice" aria-haspopup="dialog" aria-label="语音设置与语音房间" title="语音设置与语音房间"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#sound"/></svg><span>语音</span></button>
-        <button type="button" id="stop" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#stop"/></svg><span>停止生成</span></button>
+        <button type="button" id="stop" aria-label="停止生成" hidden><svg class="glyph" aria-hidden="true"><use href="./icons.svg#stop"/></svg><span>停止生成</span></button>
         <button id="send" type="submit" class="primary" disabled><span>发送</span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#send"/></svg></button>
       </div>
+      <div id="emoji-list" role="group" aria-label="选择表情" hidden></div>
       <div id="mentions" role="group" aria-label="选择要点名的成员" hidden></div>
     </form>
     <div class="foot">
@@ -84,6 +114,92 @@
     </div>
   </div>
 </main>
+<dialog id="inspector" aria-labelledby="inspector-title">
+  <div class="dialoghead"><h2 id="inspector-title">群聊详情</h2><button class="icon close" aria-label="关闭群聊详情">×</button></div>
+  <label class="lookup"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#search"/></svg><input id="member-filter" type="search" placeholder="搜索群成员" aria-label="搜索群成员"></label>
+  <div id="member-grid"></div>
+  <div class="info-block"><strong>会话名称</strong><button id="info-rename"><span></span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#edit"/></svg></button></div>
+  <div class="info-block"><strong>所在房间</strong><button data-open="open-rooms"><span id="info-room"></span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button></div>
+  <div class="info-block">
+    <button data-open="open-cast">角色与关系<svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+    <button data-open="find-messages">查找聊天记录<svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+    <button data-open="circle-settings">聊天偏好<svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+    <button data-open="appointments">约定与提醒<svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+    <button data-open="open-library">房间记忆<svg class="glyph" aria-hidden="true"><use href="./icons.svg#chevron"/></svg></button>
+  </div>
+  <button id="info-delete">删除此会话</button>
+</dialog>
+<dialog id="circle-dialog" aria-labelledby="circle-title">
+  <div class="dialoghead"><h2 id="circle-title"></h2><button class="icon close" aria-label="关闭面板">×</button></div>
+  <div id="circle-content"></div>
+</dialog>
+<dialog id="table-dialog" aria-labelledby="table-title">
+  <div class="dialoghead"><h2 id="table-title">围坐玩法</h2><button class="icon close" aria-label="关闭玩法">×</button></div>
+  <div class="circle-nav">
+    <button id="find-messages">搜索消息</button><button id="topic-open">换个话题</button>
+    <button id="circle-settings">聊天偏好</button><button id="eyes">他眼里的我</button><button id="appointments">约定</button>
+  </div>
+  <div class="table-actions">
+    <button id="kits">技能与玩法包<small>读书会、模拟面试、圆桌复盘，也可以导入自己的文字规则。</small></button>
+    <button id="mystery">雾港来信<small>你和成员各持一条线索，完成秘密任务，找出信件落点。</small></button>
+    <button id="open-private">联系人<small>单独聊聊，或在当前群聊中说悄悄话。</small></button>
+    <button id="poll">匿名投票<small>独立投票，可辩论后再投一轮，只展示计数。</small></button>
+    <button id="breakout">临时小组<small>选人讨论、分发专属线索，审核后再把结论发回群里。</small></button>
+    <button id="independent">独立回答<small>同时回答，互不看本轮答案。可在输入框 @ 多人，默认全员。</small></button>
+  </div>
+  <label for="chair">主持人</label>
+  <select id="chair"></select>
+  <div class="dialog-actions">
+    <button id="hosted">主持讨论</button>
+    <button id="wrap">收个尾</button>
+  </div>
+  <p class="detail">独立回答和主持讨论在下次群发时生效，再点输入栏的模式名取消。主持人开场，其他人依次发言，最后主持人总结。点名时仅选中的成员参与。</p>
+  <p class="detail">收个尾立即总结当前会话的近期消息和早期摘录。每次发言单独计费。</p>
+</dialog>
+<dialog id="session" aria-labelledby="session-title">
+  <div class="dialoghead"><h2 id="session-title"></h2><button class="icon close" aria-label="关闭临时活动">×</button></div>
+  <form id="session-form">
+    <fieldset id="session-fields">
+      <label for="session-topic">议题</label>
+      <textarea id="session-topic" rows="2" maxlength="4000" required></textarea>
+      <div id="poll-options">
+        <label for="choices">每行一个选项，2 至 8 项</label>
+        <textarea id="choices" rows="3" maxlength="800"></textarea>
+      </div>
+      <h3>参与成员与专属线索</h3>
+      <div id="session-members"></div>
+    </fieldset>
+    <p class="detail" id="session-note"></p>
+    <div id="session-results" aria-live="polite"></div>
+    <p id="session-status" role="status"></p>
+    <div id="session-review" hidden>
+      <label for="session-report">公开前核对，可编辑。群内所有人都能读到发布内容。</label>
+      <textarea id="session-report" rows="4" maxlength="4000"></textarea>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="session-stop" hidden>停止</button>
+      <button type="button" id="recount" hidden>辩论再投</button>
+      <button type="button" id="session-share" hidden>发回群里</button>
+      <button id="session-start" class="primary">开始</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="address-book" aria-labelledby="address-title">
+  <div class="dialoghead"><h2 id="address-title">本房间联系人</h2><button class="icon close" aria-label="关闭联系人">×</button></div>
+  <div id="addresses"></div>
+  <p class="detail">私聊跨本房间的会话保留。悄悄话只在当前会话内保留，附带最近 8 条公开发言。</p>
+</dialog>
+<dialog id="aside-chat" aria-labelledby="aside-title">
+  <div class="dialoghead"><h2 id="aside-title"></h2><button class="icon close" aria-label="关闭私聊">×</button></div>
+  <p class="detail" id="aside-note"></p>
+  <div id="aside-history" role="log"></div>
+  <button id="relay">请他转达</button>
+  <form id="aside-form">
+    <textarea id="aside-text" rows="2" maxlength="4000" required aria-label="私密消息" placeholder="只发给对方…"></textarea>
+    <p id="aside-status" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="aside-clear">清空记录</button><button id="aside-stop" type="button" hidden>停止</button><button id="aside-send" class="primary">发送</button></div>
+  </form>
+</dialog>
 <dialog id="rooms-dialog" aria-labelledby="rooms-title">
   <div class="dialoghead"><h2 id="rooms-title">我的房间</h2><button class="icon close" aria-label="关闭房间列表">×</button></div>
   <div id="room-list"></div>
@@ -96,6 +212,8 @@
     <select id="room-preset"><option value="">自由设置</option><option>日常客厅</option><option>创业会议室</option><option>思维实验室</option><option>自习室</option></select>
     <div class="fields"><label>房间名<input id="space-name" maxlength="30" required></label>
       <label>默认聊天方式<select id="space-mode"><option value="natural">自然接话</option><option value="discuss">深入讨论</option><option value="single">一人回应</option></select></label></div>
+    <label id="newcomer-label">新加入成员能了解什么<select id="join-view"><option value="inherit">沿用聊天偏好</option><option value="now">从现在开始</option><option value="brief">仅指定背景和新消息</option><option value="all">全部公开历史</option></select></label>
+    <textarea id="join-brief" hidden rows="2" maxlength="600" placeholder="给新成员的背景"></textarea>
     <label for="space-rules">群规</label><textarea id="space-rules" rows="3" maxlength="1200" placeholder="例如，先听我说完，再一起想办法。"></textarea>
     <fieldset><legend>选择成员</legend><div id="space-members" class="people"></div></fieldset>
     <p class="detail">同一角色在各房间共用人设与声音。群规、聊天和记忆分房间保存。</p>
@@ -149,7 +267,7 @@
 </dialog>
 <dialog id="backup" aria-labelledby="backup-title">
   <div class="dialoghead"><h2 id="backup-title">备份与恢复</h2><button type="button" class="icon close" aria-label="关闭备份">×</button></div>
-  <p class="detail">备份包含聊天、角色和头像、群规、记忆和关系。不会导出密钥、日志或临时附件。文件为明文，请妥善保管。</p>
+  <p class="detail">备份包含公开群聊、角色和头像、群规、记忆和关系。不会导出私聊、悄悄话、临时小组、密钥、日志或临时附件。文件为明文，请妥善保管。</p>
   <div class="archive-tools"><button id="export-all" class="primary">导出全部</button><button id="export-room">导出当前房间</button><button id="import-file">导入文件</button><input type="file" id="file-in" accept=".json" multiple hidden></div>
   <p class="detail">支持导入备份、单个房间，也可多选角色卡一起导入。在角色设置中可以单独导出角色卡。</p>
   <label class="check"><input type="checkbox" id="auto-backup">自动保存最近 3 份本机快照</label>
@@ -205,6 +323,15 @@
   </form>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
+  <nav class="preferences" aria-label="设置分类">
+    <h2>设置</h2>
+    <div aria-current="page"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#settings"/></svg>模型设置</div>
+    <button data-open="open-personal"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#user"/></svg>个人信息</span></button>
+    <button data-open="open-usage"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#meter"/></svg>用量与费用</span></button>
+    <button data-open="voice"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#sound"/></svg>语音设置</span></button>
+    <button data-open="appointments"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#calendar"/></svg>约定与提醒</span></button>
+    <button data-open="open-backup"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg>备份与恢复</span></button>
+  </nav>
   <form id="settings-form">
     <div class="dialoghead"><h2 id="settings-title">DeepSeek 设置</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
     <label for="key">API Key</label>
@@ -212,6 +339,10 @@
     <label class="check"><input id="remember" type="checkbox"> 记住密钥于此浏览器</label>
     <label for="model">模型</label>
     <select id="model"><option value="deepseek-flash">DeepSeek Flash</option><option value="deepseek-v4-pro">DeepSeek V4 Pro</option></select>
+    <details><summary>本房间的角色模型</summary>
+      <div id="role-models"></div>
+      <p class="detail">单独指定的模型也用于私聊、主动聊天、投票与讨论。按各自费率计费，仅保存在本机。</p>
+    </details>
     <p class="detail">群聊上下文和当前角色的记忆会发送至 DeepSeek。普通聊天最多发出 5 条回复。每次判断是否接话都会调用模型，选择沉默也会产生用量。费用由你的 DeepSeek 账户承担。</p>
     <div id="settings-error" class="form-error" role="alert"></div>
     <div class="dialog-actions"><button type="button" id="forget">移除密钥</button><button type="button" id="test-key">测试连接</button><button type="submit" class="primary">保存设置</button></div>
@@ -313,6 +444,7 @@
     <div id="persona-preview" hidden><p></p><button type="button" id="use-persona">采用这份人设</button></div>
     <textarea id="persona" rows="5" maxlength="4000" required></textarea>
     <p class="detail">写下说话风格和相处习惯。另起一行写「回复延迟：1.2–3.5 秒」可设置发言前的等待时间。</p>
+    <button id="role-eyes" type="button">他眼里的我</button>
     <label for="memory">长期记忆 · Markdown</label>
     <textarea id="memory" rows="3" maxlength="4000" placeholder="写下希望这位成员记住的事…"></textarea>
     <p class="detail">仅本房间中的这位成员可读取。头像、人设、性格和声音在各房间共享。导出角色卡会包含已保存的头像。</p>
@@ -458,5 +590,5 @@
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261212-pace"></script>
+<script type="module" src="./app.js?v=20261214-messenger"></script>
 </body></html>
