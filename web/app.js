@@ -20,7 +20,7 @@ import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-i
 import {appendNote, historyFor, readDecision, runChat, continuation} from './conversation.js?v=20261214-circle';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, personaDetails, moods} from './library.js?v=20261214-circle';
 import {initStudio, renderStudio, roleControls, roleValues, pinMessage, refreshRelations, renderBondNotices} from './studio.js?v=20261214-circle';
-import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261214-circle';
+import {initBackups, scheduleBackup, clearSnapshots, exportCard} from './backups.js?v=20261214-connect2';
 import {initVoice, quiet, narrate, leaveVoice, voiceBubble, inVoiceRoom} from './voice.js?v=20261212-pace';
 
 const $ = (id) => document.getElementById(id);

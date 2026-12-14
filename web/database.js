@@ -12,11 +12,15 @@ export const postgres = prefs.getItem(mode) === 'postgres';
 async function request(action, body = {}) {
   const headers = {'Content-Type':'application/json'};
   if (!here) headers['X-Weizuo-Pair'] = $('store-code').value.trim() || prefs.getItem(pair) || '';
+  if (!here && !headers['X-Weizuo-Pair']) throw Error('请先填写本机配对码，再测试连接。');
   let res;
   try {
     res = await fetch(host + '/store/' + action, {method:'POST', headers, credentials:'omit',
-      redirect:'error', signal:AbortSignal.timeout(20000), body:JSON.stringify(body)});
-  } catch { throw Error('请启动本机服务，并允许浏览器访问本地网络。'); }
+      redirect:'error', signal:AbortSignal.timeout(action === 'status' ? 10000 : 20000), body:JSON.stringify(body)});
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw Error('连接超时，请检查本机服务和浏览器的本地网络权限后重试。');
+    throw Error('无法连接。请先运行“启动围坐.cmd”，再在浏览器的站点设置中允许访问本地网络。');
+  }
   if (res.status === 409) throw Error('其他窗口已更新数据库。本页改动未保存，请先保留改动再刷新。');
   if (res.status === 403) throw Error('请检查本机配对码。');
   if (res.status === 413) throw Error('单次写入超过 32 MB，请减少导入量。');
@@ -128,18 +132,27 @@ export function initStore(state, expandHistory, expandProfile) {
     prefs.removeItem(pair);
     location.reload();
   };
-  $('store-test').onclick = async () => {
+  const test = $('store-test'), enter = $('store-enter');
+  function setConnecting(busy) {
+    test.disabled = enter.disabled = busy;
+    test.textContent = busy ? '连接中…' : '测试连接';
+    if (busy) status('正在连接本机服务，请在浏览器弹窗中允许访问本地网络。');
+  }
+  test.onclick = async () => {
+    setConnecting(true);
     try {
       const info = await request('status');
       status(!info.revision ? '已连接 · 空库，可迁移当前数据' :
         '已连接 · 版本 ' + info.revision + (postgres && revision !== info.revision ? '，请刷新读取新版本' : ''));
     } catch (e) { status(e.message); }
+    finally { setConnecting(false); }
   };
-  $('store-enter').onclick = async () => {
+  enter.onclick = async () => {
     if (state().busy) return status('请等当前对话完成后再迁移。');
-    $('store-enter').disabled = true;
+    setConnecting(true);
     try {
       const info = await request('status');
+      status('已连接 · ' + (info.revision ? '版本 ' + info.revision : '空库，可迁移当前数据'));
       if (info.revision) {
         if (!confirm('打开数据库里的角色和会话？本浏览器原数据会保留，不会合并。')) return;
       } else {
@@ -160,6 +173,6 @@ export function initStore(state, expandHistory, expandProfile) {
       prefs.setItem(mode,'postgres');
       location.reload();
     } catch (e) { status(e.message); }
-    finally { $('store-enter').disabled = false; }
+    finally { setConnecting(false); }
   };
 }

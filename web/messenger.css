@@ -329,5 +329,5 @@ dialog :is(textarea,input:not([type=checkbox]),select) { border-radius:7px; bord
 #store-panel [hidden],#store-warning[hidden] {display:none}
 #store-panel .archive-tools {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 #store-code {display:block;width:100%;margin-top:6px;padding:9px}
-#store-status:not(:empty) {display:block;margin-top:10px}
+#store-status:not(:empty) {display:block;margin-top:10px;font-size:14px;line-height:1.6;font-weight:600;color:inherit}
 #store-warning {position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;background:#872f24;color:white;padding:12px;border-radius:10px}
