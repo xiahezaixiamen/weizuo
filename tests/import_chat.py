@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Thread
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright, expect
@@ -52,9 +53,15 @@ def check(browser, url):
         expect(loc("#import-pick")).to_be_visible()
 
     def use():
+        before = page.evaluate("localStorage.getItem('weizuo.conversations')")
         click("#archive-use")
+        expect(loc("#role-archive-state")).to_contain_text("档案待保存")
+        expect(loc("#role-form .primary")).to_have_text("保存角色与档案")
+        assert page.evaluate("localStorage.getItem('weizuo.conversations')") == before
         click("#role-form .primary")
         expect(loc("#profile")).to_be_hidden()
+        expect(loc("#status")).to_contain_text("角色和聊天档案已保存")
+        assert page.evaluate("localStorage.getItem('weizuo.conversations')") != before
 
     def scan(label):
         for width in [320, 375, 1180]:
@@ -67,6 +74,61 @@ def check(browser, url):
     expect(loc(".member")).to_have_count(1)
     open_new()
     scan("pick")
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / 'parts').mkdir()
+        (root / 'parts' / 'chunk.enc').write_bytes(b'\x00\xff')
+        (root / 'index.dat').write_bytes(b'\x00')
+        loc('#chat-folder').set_input_files(root)
+        expect(loc('#folder-note')).to_contain_text('疑似微信备份')
+        expect(loc('#folder-read')).to_be_hidden()
+        (root / 'parts' / '对话.txt').write_text('我：几点？\n阿树：五点见。',encoding='utf8')
+        loc('#chat-folder').set_input_files(root)
+        expect(loc('#folder-files option')).to_have_count(1)
+        click('#folder-read')
+        expect(loc('#import-preview')).to_contain_text('五点见')
+        click('#reselect')
+    click('#paste-chat')
+    loc('#paste-mode').select_option('solo')
+    loc('#paste-text').fill('好啊\n时间：明天\n[图片]')
+    click('#paste-read')
+    expect(loc('#import-me')).to_be_hidden()
+    expect(loc('#import-preview label')).to_have_count(2)
+    expect(loc('#import-preview')).to_contain_text('时间：明天')
+    expect(loc('#import-analyze')).to_be_enabled()
+    click('#reselect')
+    click('#paste-chat')
+    expect(loc('#paste-text')).to_have_value('')
+    loc('#paste-text').fill('我：周末去吗？\n小满：好！')
+    click('#paste-read')
+    expect(loc('#import-me')).to_be_visible()
+    expect(loc('#import-other')).to_have_value('小满')
+    assert not calls
+    click('#reselect')
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root/'chat_full_for_llm.txt').write_text('ignored')
+        (root/'all_chats_index.json').write_text('{}')
+        def message(uid, sender, text, kind=1):
+            return dict(sender_username=uid, sender=sender, content=text, is_self=uid=='self',
+                        type_code=kind, time='2026-01-20 12:12:12')
+        sample = {'messages':[message('self','我','你好'), message('a','小夏','第一位'),
+                  message('b','小夏','另一位'),message(None,'未知发送者','身份不明'),
+                  message('a','小夏','附件地址',3)]}
+        (root/'chat_full_parsed.json').write_text(json.dumps(sample),encoding='utf-8-sig')
+        loc('#chat-folder').set_input_files(root)
+        expect(loc('#folder-files option')).to_have_count(2)
+        expect(loc('#folder-files option:checked')).to_contain_text('chat_full_parsed.json')
+        click('#folder-read')
+        expect(loc('#import-count')).to_contain_text('3 位发言人 · 3 条文字')
+        loc('#import-other').select_option('小夏')
+        expect(loc('#import-preview')).to_contain_text('第一位')
+        expect(loc('#import-preview')).not_to_contain_text('另一位')
+        click('#reselect')
+    upload('WeChatMsg.csv','IsSender,CreateTime,StrContent,Type,StrTalker\n1,1743800100,你好,1,wxid_peer\n0,1743800200,再见,1,wxid_peer\n0,1743800300,媒体路径,3,wxid_peer')
+    expect(loc('#import-preview')).to_contain_text('再见')
+    expect(loc('#import-preview')).not_to_contain_text('媒体路径')
+    click('#reselect')
     upload("broken.json", "{")
     expect(loc("#import-error")).to_contain_text("JSON")
     upload("单方.txt", "我：只有一方")
@@ -139,6 +201,8 @@ def check(browser, url):
     assert "叠字" not in page.evaluate("localStorage.getItem('weizuo.roles')")
     page.reload()
     click("#members .member:last-child")
+    expect(loc("#role-archive-state")).to_contain_text("聊天档案已保存到")
+    expect(loc("#role-form .primary")).to_have_text("保存角色")
     with page.expect_download() as exported:
         click("#export-card")
     assert "叠字" not in exported.value.path().read_text(encoding="utf-8")
@@ -173,6 +237,20 @@ def check(browser, url):
     assert "喜欢说叠字和呀" in str(calls[-1]) and "我还想带画笔" in str(calls[-1])
     assert "语音秘密" not in str(calls[-1]) and "我会带相机" not in str(calls[-1])
     use()
+    page.reload()
+    expect(loc("#contacts")).to_be_enabled()
+    for name,mode in [("小满","私聊"), ("小满","悄悄话"), ("阿竹","私聊")]:
+        click("#contacts")
+        loc(".contact").filter(has_text=name).get_by_role("button",name=mode,exact=True).click()
+        expect(loc("#aside-note")).to_contain_text("已启用" if name=="小满" else "未保存")
+        queue.append("好呀")
+        loc("#aside-text").fill("你喜欢什么？还记得我们吗？")
+        click("#aside-send")
+        expect(loc("#aside-history .incoming").last).to_have_text(name+"好呀")
+        prompt = calls[-1][0]["content"]
+        for phrase in ["喜欢说叠字和呀","小背包","海边放风筝","喜欢画笔和荔枝"]:
+            assert (phrase in prompt) == (name=="小满"), (name,mode,phrase)
+        page.keyboard.press("Escape")
     for name in ["小满", "阿竹"]:
         queue.append({"text": "好呀", "replyTo": "我"})
         loc("#draft").fill(f"@{name} 还记得海边和画笔吗")
@@ -182,14 +260,21 @@ def check(browser, url):
         prompt = calls[-1][0]["content"]
         for phrase in ["喜欢说叠字和呀", "小背包", "海边放风筝", "喜欢画笔和荔枝"]:
             assert (phrase in prompt) == (name == "小满"), (phrase, name)
+    click("#open-log")
+    expect(loc("#log-entries")).to_contain_text("已附带角色档案片段")
+    expect(loc("#log-entries")).not_to_contain_text("喜欢说叠字和呀")
+    page.keyboard.press("Escape")
     assert "叠字" not in page.evaluate("""JSON.stringify(Object.entries(localStorage)
         .filter(([k])=>k !== 'weizuo.conversations'))""")
     assert page.evaluate("""async () => {
-      const {archiveContext} = await import('./role-archive.js');
+      const {archiveContext, archiveStatus} = await import('./role-archive.js');
       const room = JSON.parse(localStorage.getItem('weizuo.conversations')).rooms[0];
       const id = room.members.at(-1);
       const out = archiveContext(room,id,false,'海边和画笔');
-      return out.includes('叠字') && !out.includes('小背包') && !out.includes('放风筝')
+      return !archiveStatus(room,'test',id) &&
+        archiveStatus({...room,topics:{test:[{blank:true}]}},'test',id).includes('关闭') &&
+        archiveStatus({...room,access:{[id]:{}}},'test',id).includes('限制') &&
+        out.includes('叠字') && !out.includes('小背包') && !out.includes('放风筝')
         && !archiveContext({},id,true,'海边');
     }""")
     click("#open-backup")
@@ -259,7 +344,7 @@ def check(browser, url):
     expect(loc("#trial-result")).to_have_text("出发呀，带上风筝。")
     assert "爱用叠词" in str(calls[-1])
     expect(loc("#messages")).not_to_contain_text("出发呀，带上风筝。")
-    assert not queue and not errors and len(calls) == 8, (errors, queue, len(calls))
+    assert not queue and not errors and len(calls) == 11, (errors, queue, len(calls))
     print("Passed QQ and WeChat imports, preview, redaction, ZIP, metering, room isolation, backup, retry and resume.")
 
 

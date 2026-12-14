@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="./studio.css?v=20261212-life">
 <link rel="stylesheet" href="./usage.css?v=20261212-life">
 <link rel="stylesheet" href="./life.css?v=20261212-life">
-<link rel="stylesheet" href="./chat-import.css?v=20261212-import">
+<link rel="stylesheet" href="./chat-import.css?v=20261214-folder">
 <link rel="stylesheet" href="./rhythm.css?v=20261212-pace">
 <link rel="stylesheet" href="./table.css?v=20261214-table">
 <link rel="stylesheet" href="./circle.css">
@@ -405,6 +405,7 @@
   <form id="role-form">
     <div class="dialoghead"><h2 id="profile-title">角色设定</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
     <button id="open-archive" type="button" class="from-chat"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><span>从聊天记录生成档案</span></button>
+    <p id="role-archive-state" class="detail" role="status" hidden></p>
     <div class="portrait-editor">
       <button id="profile-avatar" class="icon" type="button" aria-label="更换角色头像" title="选择头像图片"></button>
       <div class="portrait-actions">
@@ -537,9 +538,28 @@
     <p class="detail">从微信或 QQ 文字记录里选择一位发言人，生成 12 份可编辑的 Markdown 档案。每次只创建一个角色。</p>
     <button id="choose-transcript"><svg class="glyph" aria-hidden="true"><use href="./icons.svg#book"/></svg><strong>选择聊天记录</strong><small>TXT · MD · JSON · JSONL · CSV　≤ 32 MB</small></button>
     <input id="transcript" type="file" accept=".txt,.md,.markdown,.json,.jsonl,.csv" hidden>
+    <div class="import-methods">
+      <button id="check-folder">检查文件夹</button>
+      <button id="paste-chat" aria-expanded="false" aria-controls="paste-box">粘贴聊天文字</button>
+    </div>
+    <input type="file" id="chat-folder" webkitdirectory multiple hidden>
+    <p class="detail">微信电脑备份无法直接导入。检查文件夹只按文件名筛选，选定文件后才读取内容。</p>
+    <div id="folder-result" hidden>
+      <p class="detail" id="folder-note" role="status"></p>
+      <div id="folder-options" hidden>
+        <select id="folder-files" aria-label="选择聊天文件"></select>
+        <button id="folder-read">读取所选文件</button>
+      </div>
+    </div>
+    <div id="paste-box" hidden>
+      <label for="paste-mode">粘贴内容</label>
+      <select id="paste-mode"><option value="both">双方对话 · 每条带发言人</option><option value="solo">只有对方的话 · 每行一条</option></select>
+      <textarea id="paste-text" rows="5" aria-label="聊天文字" spellcheck="false" autocomplete="off"></textarea>
+      <button id="paste-read">本机预览</button>
+    </div>
     <p class="detail">先在本机解析和预览，确认后才发送给 DeepSeek。请只使用获准处理的记录。生成的角色为 AI 模拟。</p>
     <details><summary>支持哪些格式？</summary>
-      <p class="detail">支持带发言人的可读文字记录、含 messages 的 JSON 和含发送者及内容列的 CSV。不能直接读取加密备份、数据库、图片或语音。可按下方示例整理成 TXT。</p>
+      <p class="detail">微信导出目录中优先选择单个联系人的 chat_full_parsed.json。支持带发言人的可读文字记录、含 messages 的 JSON 和含发送者及内容列的 CSV。不能直接读取加密备份、数据库、图片或语音。可按下方示例整理成 TXT。</p>
       <pre>2025-05-01 18:15:02 我(100001)
 周六要去看海吗？
 2025-05-01 18:16:10 小满(100002)
@@ -586,9 +606,9 @@
       <p id="trial-result" role="status"></p>
     </details>
     <div class="import-row archive-tools"><button id="archive-more">追加记录</button><button id="archive-export">导出 12 份 MD</button><button id="archive-remove">移除档案</button></div>
-    <button id="archive-use" class="primary">应用到角色设定</button>
+    <button id="archive-use" class="primary">应用到角色设定，下一步保存</button>
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261214-messenger"></script>
+<script type="module" src="./app.js?v=20261214-save"></script>
 </body></html>

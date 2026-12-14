@@ -50,3 +50,9 @@ dialog .from-chat {
   #chat-import .archive-tools button { padding: 6px 4px; min-height: 38px; }
   #cast-from-chat { padding-inline: 9px; font-size: .82rem; }
 }
+
+.import-methods { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#folder-result, #paste-box { background:var(--paper); border-radius:9px; padding:12px; min-width:0; }
+#folder-options, #paste-box { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
+#chat-import #folder-files { max-width:100%; }
+#chat-import :is(#paste-read,#folder-read) { background:white; color:var(--brand); }

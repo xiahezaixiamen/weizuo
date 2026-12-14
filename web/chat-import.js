@@ -1,5 +1,5 @@
-import {readTranscript, selectRows, batches, redact} from './transcript.js';
-import {sections, archiveInput, readResult, estimate, jobId, downloadArchive, archiveContext} from './role-archive.js?v=20261212-pace';
+import {readTranscript, supportedTranscript, selectRows, batches, redact} from './transcript.js?v=20261214-folder';
+import {sections, archiveInput, readResult, estimate, jobId, downloadArchive, archiveContext, archiveStatus} from './role-archive.js?v=20261214-archive';
 import {requestAllowance, yuan} from './billing.js?v=20261212-pace';
 import {expandProfile} from './storage.js';
 
@@ -30,9 +30,23 @@ function forget() {
   try { sessionStorage.removeItem(checkpoint); } catch { /* Temporary storage disabled. */ }
 }
 
-function updateEntry() {
+function updateEntry(roleId) {
+  const state = $('role-archive-state');
+  const {room,selectedChat} = ctx.state();
+  state.hidden = !profile && !changed;
+  state.textContent = '';
+  const save = $('role-form').querySelector('[type=submit]');
+  save.textContent = changed ? '保存角色与档案' : '保存角色';
+  if (changed) {
+    state.textContent = (profile ? '档案待保存。' : '档案待移除。') + '请点下方「保存角色与档案」，直接关闭会放弃本次更改。';
+  } else if (profile) {
+    const reason = archiveStatus(room,selectedChat,roleId);
+    state.textContent = '聊天档案已保存到「' + room.name + '」。' + (reason ? reason + '。' : '群聊和私聊可按话题使用。');
+  }
+  if (profile) state.textContent += '档案单独保存，不会覆盖人设或长期记忆。';
+
   $('open-archive').querySelector('span').textContent = changed ?
-    (profile ? '档案已应用 · 请保存角色' : '档案待移除 · 请保存角色') :
+    (profile ? '查看待保存的聊天档案' : '档案待移除') :
     profile ? '查看或追加聊天档案 · 12 份 MD' : '从聊天记录生成档案 · 微信 / QQ';
 }
 
@@ -40,7 +54,7 @@ export function prepareArchive(room, role) {
   profile = room.chatProfiles?.[role?.id];
   changed = false;
   checkpoint = 'weizuo.archive.' + room.id + '.' + (role?.id ?? 'new');
-  updateEntry();
+  updateEntry(role?.id);
 }
 
 export function applyArchive(room, id) {
@@ -51,19 +65,26 @@ export function applyArchive(room, id) {
 
 export function archiveSaved(replaced) {
   if (!changed) return;
+  changed = false;
+  ctx.report(profile ? '角色和聊天档案已保存到「' + ctx.state().room.name + '」。' : '角色已保存，本房间的聊天档案已移除。');
   forget();
   if (replaced) ctx.clearSnapshots().then(ctx.scheduleBackup);
 }
 
 function resetFile() {
   generation++;
-  $('transcript').value = '';
+  $('transcript').value = $('chat-folder').value = $('paste-text').value = '';
+  $('folder-files').replaceChildren();
+  $('folder-result').hidden = $('paste-box').hidden = true;
+  $('paste-chat').setAttribute('aria-expanded','false');
+  $('paste-mode').value = 'both';
+  $('paste-mode').onchange();
   $('import-words').value = $('import-start').value = $('import-end').value = '';
   $('import-filter').open = false;
   $('import-me').replaceChildren();
   $('import-other').replaceChildren();
   $('import-preview').replaceChildren();
-  $('choose-transcript').disabled = false;
+  setReading(false);
   source = selection = plan = hidden = undefined;
 }
 
@@ -77,14 +98,49 @@ function choose() {
   show('pick', draft ? '追加同一个人的记录' : '从聊天记录生成档案');
 }
 
-async function loadFile(file) {
+function setReading(value) {
+  for (const id of ['choose-transcript','check-folder','folder-read','paste-read','paste-chat','paste-text','paste-mode','folder-files']) $(id).disabled = value;
+}
+
+function inspectFolder(files) {
+  error();
+  const options = $('folder-files');
+  options.replaceChildren();
+  let encrypted = 0, data = 0, attr = false, preferred = 0;
+  for (let i=0; i<files.length; i++) {
+    const file = files[i];
+    if (/^(?:all_chats_index|keys|image_keys)\.json$/i.test(file.name)) continue;
+    if (supportedTranscript(file.name)) {
+      const option = new Option(file.webkitRelativePath || file.name, String(i));
+      if (/^chat_full_parsed\.json$/i.test(file.name)) options.add(option,preferred++);
+      else options.add(option);
+    }
+    else if (/\.enc$/i.test(file.name)) encrypted++;
+    else if (/\.dat$/i.test(file.name)) data++;
+    else if (/\.attr$/i.test(file.name)) attr = true;
+  }
+  options.selectedIndex = 0;
+  const hint = encrypted || (attr && data)
+    ? '发现疑似微信备份分片，无法直接读取。请在微信里查看原对话，必要时先用微信恢复备份，再复制文字。'
+    : '请改选文字记录，或从微信复制消息后粘贴。';
+  $('folder-note').textContent = '检查了 ' + files.length + ' 个文件，找到 ' + options.length + ' 个候选文件。' +
+    (preferred ? '已优先列出 ' + preferred + ' 份微信 JSON，请按联系人目录选择一份，勿重复导入同一对话的 TXT 或 MD。' : options.length ? '请核对文件名，避免导入无关资料。' : hint);
+  $('folder-options').hidden = !options.length;
+  $('folder-result').hidden = false;
+}
+
+async function loadFile(file, solo = false) {
   const task = ++generation;
   error();
-  $('choose-transcript').disabled = true;
+  setReading(true);
   try {
-    const parsed = await readTranscript(file);
+    const parsed = await readTranscript(file, solo);
     if (task !== generation) return;
     source = parsed;
+    $('paste-text').value = $('chat-folder').value = $('transcript').value = '';
+    $('folder-files').replaceChildren();
+    $('import-me').parentElement.hidden = solo;
+    $('import-other').disabled = solo;
     const saved = savedProgress();
     if (saved?.fileId === source.fileId) {
       for (const index of saved.excluded ?? []) if (source.rows[index]) source.rows[index].excluded = true;
@@ -96,6 +152,7 @@ async function loadFile(file) {
       select.replaceChildren(new Option('请选择',''), ...people.map(n => new Option(n + ' · ' + source.counts.get(n) + ' 条',n)));
       select.value = id === 'import-me' ? me ?? '' : me && people.length === 2 ? people.find(n => n !== me) : '';
     }
+    if (solo) $('import-other').value = '对方';
     $('import-count').textContent = people.length + ' 位发言人 · ' + source.rows.length + ' 条文字' +
       (source.skipped ? ' · 跳过 ' + source.skipped + ' 条无效或非文字消息' : '');
     show('check',draft ? '核对新增记录' : '你想创建哪个角色？');
@@ -104,7 +161,7 @@ async function loadFile(file) {
   } catch (e) {
     if (task === generation) error(e.message);
   } finally {
-    if (task === generation) $('choose-transcript').disabled = false;
+    if (task === generation) setReading(false);
   }
 }
 
@@ -114,7 +171,7 @@ function filter() {
   roleName = other.replace(/\s*[（(<][^()（）<>]+[）)>]$/,'').replace(/[\s@＠]/g,'').slice(0,12);
   if (/^(?:我|对方|全体|\d+|wxid_.*)$/i.test(roleName)) roleName = '';
   page = 0;
-  selection = me && other && me !== other ? selectRows(source.rows,me,other,draft?.seen,
+  selection = (source.solo || (me && other && me !== other)) ? selectRows(source.rows,me,other,draft?.seen,
     $('import-start').value,$('import-end').value,hidden) : null;
   preview();
   recalculate();
@@ -297,6 +354,27 @@ export function initChatImport(context) {
     $('archive-text').value = '';
     $('trial-question').value = $('trial-result').textContent = $('import-budget').value = '';
     $('try-role').open=false;
+  };
+  $('check-folder').onclick = () => $('chat-folder').click();
+  $('chat-folder').onchange = e => inspectFolder(e.target.files);
+  $('folder-read').onclick = () => {
+    const file = $('chat-folder').files[$('folder-files').value];
+    if (file) loadFile(file);
+  };
+  $('paste-mode').onchange = () => {
+    $('paste-text').placeholder = $('paste-mode').value === 'solo'
+      ? '好呀，周末去吧！\n我带相机。' : '我：周末去看海吗？\n小满：去呀，带上相机！';
+  };
+  $('paste-chat').onclick = () => {
+    const box = $('paste-box');
+    box.hidden = !box.hidden;
+    $('paste-chat').setAttribute('aria-expanded',String(!box.hidden));
+    if (!box.hidden) $('paste-text').focus();
+  };
+  $('paste-read').onclick = () => {
+    const text = $('paste-text').value;
+    if (!text.trim()) return error('请先粘贴聊天文字。');
+    loadFile(new File([text],'paste.txt'),$('paste-mode').value === 'solo');
   };
   $('choose-transcript').onclick = () => $('transcript').click();
   $('transcript').onchange = e => { if (e.target.files.length) loadFile(e.target.files[0]); };

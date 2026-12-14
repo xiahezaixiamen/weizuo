@@ -4,17 +4,17 @@ import {limits,meter,reserve,pooled} from './limits.js';
 import {initDates,clearDates} from './dates.js';
 import {restrict,preferences,eyes} from './people.js';
 import {initCircle, partsOf, scopeFor, button, el} from './circle.js';
-import {initTable, forgetThreads,deliverPrivate,refreshInbox} from './table.js';
+import {initTable, forgetThreads,deliverPrivate,refreshInbox} from './table.js?v=20261214-archive';
 import {usageKey, loadUsage, startUsage, receiveUsage, finishUsage, trackSpeech, refreshRoomUsage, retainDailyCost} from './usage.js?v=20261212-pace';
 import {initCast, moodBadge, openPair} from './cast.js?v=20261212-pace';
-import {archiveContext} from './role-archive.js?v=20261212-pace';
-import {initChatImport, prepareArchive, applyArchive, archiveSaved} from './chat-import.js?v=20261212-pace';
+import {archiveContext, archiveStatus} from './role-archive.js?v=20261214-archive';
+import {initChatImport, prepareArchive, applyArchive, archiveSaved} from './chat-import.js?v=20261214-save';
 import {feeling, recordLife, lifeContext} from './life.js?v=20261212-pace';
 import {allowInitiative, resetIdle, reserveSpeaker, noteHuman, desktop} from './initiative.js?v=20261212-pace';
 import {toneHint, rhythm, bondSummary} from './rhythm.js';
 import {requestAllowance} from './billing.js?v=20261212-pace';
 import {warmPages,writeHistory,expandHistory,removeHistory,packProfile,retire,partialHistory} from './storage.js';
-import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261212-pace';
+import {initLog, loadLog, logKey, beginRound, beginCall, finishCall} from './chat-log.js?v=20261214-archive';
 import {setPersonalChat, forgetPersonalChat, personalContext} from './personal-info.js?v=20261212-pace';
 import {appendNote, historyFor, readDecision, runChat, continuation} from './conversation.js?v=20261214-circle';
 import {commit, newRoom, historyKey, notebookKey, read, fact, relationOf, recall, roomHistory, personaDetails, moods} from './library.js?v=20261214-circle';
@@ -1069,6 +1069,8 @@ async function speak(role, target, turn, options) {
       exposure:continuous?.budget ? requestAllowance(payload,chosenModel,maxOutput).cost : 0});
   }
   const call = beginCall(turn.log, role.name, target.name !== '我', loggedInput);
+  call.archiveStatus = archive ? '已附带角色档案片段（正文不记入日志）' :
+    archiveStatus(options?.baseRoom ?? room,selectedChat,role.id) || '角色档案没有适用于本轮的片段';
   call.memoryChars = archive.length + (notes?.length||0) + memories.reduce((s,m)=>s+(m.内容?.length||0),0);
   if (turn.proactive) call.trigger = turn.seed.label;
   call.model = chosenModel;

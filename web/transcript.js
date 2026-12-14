@@ -79,18 +79,24 @@ function parseObjects(data, add) {
     if (!r || typeof r !== 'object' || r._type === 'header') continue;
     if (r._type === 'member') { names.set(String(r.platformId), r.groupNickname || r.accountName); continue; }
     const s = r.sender;
-    const id = String(r.senderId ?? r.sender_id ?? r.senderWxid ?? r.senderUsername ?? r.senderUin ??
+    const exported = 'sender_username' in r || 'type_code' in r || !!header?.sender_resolution_counts;
+    if (exported && (s === '未知发送者' || (!r.sender_username && 'sender_username' in r && r.is_self !== true))) {
+      add('', ''); continue;
+    }
+    const id = String(r.sender_username ?? r.senderId ?? r.sender_id ?? r.senderWxid ?? r.senderUsername ?? r.senderUin ??
       s?.uin ?? s?.user_id ?? s?.id ?? s?.platformId ??
-      (typeof s === 'string' || typeof s === 'number' ? s : ''));
+      (typeof s === 'string' || typeof s === 'number' ? s : r.StrTalker ?? r.strTalker ?? ''));
     const sent = r.isSend ?? r.isSender ?? r.IsSender ?? r.is_sender ?? r.is_send ?? r.is_self ?? r.是否发送;
     const mine = /^(?:1|true|是)$/i.test(String(sent)) || Boolean(owner && id === owner);
     const name = names.get(id) || r.groupNickname || r.accountName || r.senderDisplayName || r.senderName || r.senderNameStr ||
       r.sender_name || r.senderNickname || r.senderNick || s?.card || s?.nickname || s?.name ||
-      r.nickname || r.name || r.from || r.发送者 || r.昵称 || id || (sent != null ? '对方' : '');
+      r.nickname || r.NickName || r.Remark || r.name || (typeof s === 'string' ? s : '') || r.from || r.发送者 || r.昵称 || id || (sent != null ? '对方' : '');
     if (id && name) names.set(id, name);
     const value = r.StrContent ?? r.strContent ?? r.content ?? r.text ?? r.message ?? r.msg ?? r.elements ?? r.内容 ?? r.消息内容;
-    const kind = r.localType ?? r.Type ?? r.type ?? r.msgType;
-    const media = (header?.chatlab && kind != null && ![0, '0', 'text'].includes(kind)) ||
+    const kind = r.type_code ?? r.localType ?? r.Type ?? r.type ?? r.msgType;
+    const media = ((exported || (r.IsSender != null && r.StrContent != null)) &&
+      kind != null && !['1','文本','文字','text'].includes(String(kind))) ||
+      (header?.chatlab && kind != null && ![0, '0', 'text'].includes(kind)) ||
       /^(?:image|video|file|audio|voice|system|10000|10002|34|43|47|49)$/i.test(String(kind));
     add(mine ? '我' : name, media ? '' : body(value), r.timestamp ?? r.createTime ?? r.CreateTime ??
       r.create_time ?? r.msgTime ?? r.time ?? r.datetime ?? r.StrTime ?? r.时间, mine ? '' : id);
@@ -114,8 +120,11 @@ function csv(text) {
   return rows.map(values => Object.fromEntries(headers.map((key,i) => [key, values[i]])));
 }
 
-export async function readTranscript(file) {
-  if (!/\.(?:txt|md|markdown|jsonl?|csv)$/i.test(file.name)) throw new Error('请选择 TXT、MD、JSON、JSONL 或 CSV 格式的聊天记录。');
+export const supportedTranscript = name => /\.(?:txt|md|markdown|jsonl?|csv)$/i.test(name);
+
+export async function readTranscript(file, solo = false) {
+  if (/^all_chats_index\.json$/i.test(file.name)) throw new Error('请打开单个联系人的目录，选择 chat_full_parsed.json。');
+  if (!supportedTranscript(file.name)) throw new Error('请选择 TXT、MD、JSON、JSONL 或 CSV 格式的聊天记录。');
   if (file.size > 32 * 1024 * 1024) throw new Error('单份文件请控制在 32 MB 内，可按月份拆分后分次追加。');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
@@ -141,7 +150,9 @@ export async function readTranscript(file) {
     rows.push({who:name, time:when(time), text:content});
   }
   try {
-    if (/\.json$/i.test(file.name)) parseObjects(JSON.parse(text), add);
+    if (solo) {
+      for (const line of text.split(/\r?\n/)) if (line.trim()) add('对方',line);
+    } else if (/\.json$/i.test(file.name)) parseObjects(JSON.parse(text), add);
     else if (/\.jsonl$/i.test(file.name)) parseObjects(text.split(/\r?\n/).filter(s => s.trim()).map(s => JSON.parse(s)), add);
     else if (/\.csv$/i.test(file.name)) parseObjects(csv(text), add);
     else parseText(text,add);
@@ -149,9 +160,10 @@ export async function readTranscript(file) {
     if (e instanceof SyntaxError) throw new Error('无法解析 JSON，请检查文件是否完整，逐行记录请使用 .jsonl 后缀。');
     throw e;
   }
-  if (counts.size < 2) throw new Error('没能识别出双方的文字消息。请检查姓名、时间和消息格式，或参考下方示例。');
+  if (solo && !rows.length) throw new Error('请粘贴对方的文字消息，每行一条。');
+  if (!solo && counts.size < 2) throw new Error('没能识别出双方的文字消息。请检查姓名、时间和消息格式，或参考下方示例。');
   if (rows.every(r => r.time.includes('-'))) rows.sort((a,b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
-  return {rows, counts, skipped, fileId:fingerprint(text)};
+  return {rows, counts, skipped, solo, fileId:fingerprint(solo ? 'solo\n'+text : text)};
 }
 
 export function redact(text, hidden = []) {

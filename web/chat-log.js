@@ -34,6 +34,7 @@ function showCall(call, openIds) {
   const status = (call.finished ? ((call.finished - call.started) / 1000).toFixed(1) + ' 秒 · ' : '') + labels[call.status];
   const body = dom('div', undefined, 'log-call-body');
   body.append(dom('small', date.format(call.started) + ' · ' + (call.model ? call.model+' · ' : '') + (call.thinking ? '思考模式' : '快速回复')));
+  if (call.archiveStatus) body.append(dom('small',call.archiveStatus));
   if (call.usage) {
     const u = call.usage;
     body.append(dom('p', u.total == null ? '接口未返回用量' :
