@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {archiveContext, archiveStatus} from './role-archive.js?v=20261214-archive';
 import {meter,reserve,pooled} from './limits.js';
 import {panel,closePanel,button,select,field,el,note} from './circle.js';

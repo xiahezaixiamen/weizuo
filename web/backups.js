@@ -1,7 +1,8 @@
 import {read, historyKey, notebookKey, modes, uid, stances, traits, moods} from './library.js?v=20261212-pace';
 import {origins} from './life.js?v=20261212-pace';
 import {sections, validArchive} from './role-archive.js?v=20261212-pace';
-import {expandProfile,packProfile,packHistory,retire} from './storage.js';
+import {initStore,postgres} from "./database.js";
+import {expandHistory,expandProfile,packProfile,packHistory,retire} from './storage.js';
 
 const $ = id => document.getElementById(id);
 const version = 1;
@@ -263,7 +264,7 @@ function preview(data) {
 
 function database() {
   return dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('weizuo-local-backups', 1);
+    const req = indexedDB.open(postgres ? 'weizuo-pg-backups' : 'weizuo-local-backups', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('copies', {keyPath: 'time'});
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -287,7 +288,81 @@ async function snapshots(action, data) {
   });
 }
 
+const localDB = location.origin === 'http://127.0.0.1:18765';
+let pgTimer, saving = false, queued = false;
+let revision = localDB ? Number(localStorage.getItem('weizuo.pgRevision')) : 0;
+const pgStatus = text => $('pg-status').textContent = text;
+
+async function pgRequest(action, body = {}) {
+  const res = await fetch('/db/' + action, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+    redirect:'error', signal:AbortSignal.timeout(20000)
+  });
+  if (res.status === 409) throw Error('数据库已有其他版本，请先预览。');
+  if (res.status === 413) throw Error('备份超过 32 MB，请改用文件导出。');
+  if (!res.ok) throw Error('请检查 Docker 和本机数据库服务。');
+  return res.json();
+}
+
+function showVersion(info) {
+  $('pg-load').disabled = !info.revision;
+  pgStatus(info.revision ? '最近保存于 ' + new Date(info.saved).toLocaleString('zh-CN') +
+    (revision === info.revision ? '' : ' · 数据库有其他版本，请先预览。') : '已连接，暂无备份。');
+}
+
+async function saveDatabase(manual) {
+  if (saving) { queued = true; return; }
+  saving = true;
+  $('pg-save').disabled = true;
+  try {
+    let expected = revision;
+    if (manual) {
+      const info = await pgRequest('status');
+      if (info.revision !== revision && !confirm('数据库版本与本页不同，确定用当前浏览器内容覆盖数据库备份？')) return;
+      expected = info.revision;
+    }
+    const data = capture(false);
+    validate(data);
+    const info = await pgRequest('save', {revision:expected, data});
+    revision = info.revision;
+    localStorage.setItem('weizuo.pgRevision', String(revision));
+    showVersion(info);
+  } catch (e) {
+    const message = '数据库保存失败。' + (e.message || '请检查数据。');
+    pgStatus(message);
+    if (!$('backup').open) ctx.report(message);
+  } finally {
+    saving = false;
+    $('pg-save').disabled = false;
+    if (queued) { queued = false; scheduleDatabase(); }
+  }
+}
+
+function scheduleDatabase() {
+  clearTimeout(pgTimer);
+  if (localDB && localStorage.getItem('weizuo.pgAuto') === 'on')
+    pgTimer = setTimeout(() => saveDatabase(false), 1500);
+}
+
+function initDatabase() {
+  $('pg-panel').hidden = false;
+  $('pg-save').onclick = () => saveDatabase(true);
+  $('pg-auto').checked = localStorage.getItem('weizuo.pgAuto') === 'on';
+  $('pg-auto').onchange = event => {
+    localStorage.setItem('weizuo.pgAuto', event.target.checked ? 'on' : 'off');
+    scheduleDatabase();
+  };
+  $('pg-load').onclick = async () => {
+    try {
+      const info = await pgRequest('load');
+      showVersion(info);
+      if (info.data) preview(info.data);
+    } catch { pgStatus('数据库读取失败，请检查本机服务。'); }
+  };
+}
+
 export function scheduleBackup() {
+  scheduleDatabase();
   clearTimeout(timer);
   if (localStorage.getItem('weizuo.autoBackup') === 'off') return;
   timer = setTimeout(async () => {
@@ -328,7 +403,10 @@ async function renderSnapshots() {
 
 export function initBackups(context) {
   ctx = context;
+  initStore(ctx.state,expandHistory,expandProfile);
+  if (localDB) initDatabase();
   $('open-backup').onclick = () => {
+    if (localDB) pgRequest('status').then(showVersion).catch(() => pgStatus('数据库连接失败，请检查本机服务。'));
     ctx.sidebar(false);
     $('auto-backup').checked = localStorage.getItem('weizuo.autoBackup') !== 'off';
     $('restore-preview').hidden = true;

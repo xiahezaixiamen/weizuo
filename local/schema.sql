@@ -1,0 +1,15 @@
+CREATE SCHEMA IF NOT EXISTS wz;
+CREATE TABLE IF NOT EXISTS wz.state (id int PRIMARY KEY CHECK(id=1), revision bigint NOT NULL, selected text);
+INSERT INTO wz.state VALUES(1,0,NULL) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS wz.characters (id text PRIMARY KEY, pos int NOT NULL, data jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS wz.rooms (id text PRIMARY KEY, pos int NOT NULL, data jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS wz.room_members (room_id text REFERENCES wz.rooms ON DELETE CASCADE, pos int, character_id text NOT NULL, PRIMARY KEY(room_id,pos));
+CREATE TABLE IF NOT EXISTS wz.conversations (id text PRIMARY KEY, room_id text REFERENCES wz.rooms ON DELETE CASCADE, pos int NOT NULL, data jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS wz.memories (room_id text REFERENCES wz.rooms ON DELETE CASCADE, pos int, data jsonb NOT NULL, PRIMARY KEY(room_id,pos));
+CREATE TABLE IF NOT EXISTS wz.character_profiles (room_id text REFERENCES wz.rooms ON DELETE CASCADE, character_id text, data jsonb NOT NULL, PRIMARY KEY(room_id,character_id));
+CREATE TABLE IF NOT EXISTS wz.messages (thread text, pos int, data jsonb NOT NULL, PRIMARY KEY(thread,pos));
+CREATE TABLE IF NOT EXISTS wz.token_usage (thread text, pos int, data jsonb NOT NULL, PRIMARY KEY(thread,pos));
+CREATE TABLE IF NOT EXISTS wz.settings (key text PRIMARY KEY, data jsonb NOT NULL);
+CREATE OR REPLACE VIEW wz.relationships AS SELECT * FROM wz.memories WHERE data->>'scope'='relation';
+GRANT USAGE ON SCHEMA wz TO weizuo_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA wz TO weizuo_app;

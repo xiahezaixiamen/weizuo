@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {bill, speechBill, sumUsage, yuan} from './billing.js?v=20261212-pace';
 
 const $ = id => document.getElementById(id);

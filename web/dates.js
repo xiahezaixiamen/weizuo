@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {$,el,field,note,panel,closePanel,input,select,button,row} from './circle.js';
 const storage='weizuo.appointments';
 const all=()=>JSON.parse(localStorage.getItem(storage)||'[]');

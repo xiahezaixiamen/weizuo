@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.deepseek.com http://127.0.0.1:18765; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>围坐 · 公共客厅</title>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -278,14 +278,34 @@
     <div class="dialog-actions"><button class="primary">保存记忆</button></div>
   </form>
 </dialog>
+<button id="store-warning" role="alert" hidden></button>
+<dialog id="store-failure">
+  <h2>未能打开 PostgreSQL</h2><p id="store-error"></p>
+  <div class="archive-tools"><button id="store-retry" class="primary">重新连接</button><button id="store-fallback">使用浏览器原数据</button></div>
+</dialog>
 <dialog id="backup" aria-labelledby="backup-title">
   <div class="dialoghead"><h2 id="backup-title">备份与恢复</h2><button type="button" class="icon close" aria-label="关闭备份">×</button></div>
-  <p class="detail">备份包含公开群聊、角色和头像、群规、记忆和关系。不会导出私聊、悄悄话、临时小组、密钥、日志或临时附件。文件为明文，请妥善保管。</p>
+  <section id="store-panel">
+    <strong>数据存储　<span id="store-mode"></span></strong>
+    <p class="detail">首次连接空库会复制本机数据，包括私聊和悄悄话。已有数据时直接打开。换端前请等保存完成，另一端刷新后读取。</p>
+    <label id="store-pair">本机配对码<input type="password" id="store-code" autocomplete="off" placeholder="见 D:\PostgreSQL\pairing-code.txt"></label>
+    <div class="archive-tools"><button id="store-test">测试连接</button><button class="primary" id="store-enter">迁移或打开 PostgreSQL</button><button id="store-leave" hidden>切回浏览器存储</button></div>
+    <small role="status" id="store-status"></small>
+    <button id="store-rescue" hidden>下载未保存的改动（含私聊，明文）</button>
+  </section>
+  <p class="detail">文件备份包含公开群聊、角色和头像、群规、记忆和关系。不会导出私聊、悄悄话、临时小组、密钥、日志或临时附件。文件为明文，请妥善保管。</p>
   <div class="archive-tools"><button id="export-all" class="primary">导出全部</button><button id="export-room">导出当前房间</button><button id="import-file">导入文件</button><input type="file" id="file-in" accept=".json" multiple hidden></div>
   <p class="detail">支持导入备份、单个房间，也可多选角色卡一起导入。在角色设置中可以单独导出角色卡。</p>
   <label class="check"><input type="checkbox" id="auto-backup">自动保存最近 3 份本机快照</label>
   <p class="detail">快照保存在当前浏览器，清除站点数据时会一并删除。换设备前请导出文件。</p>
   <div id="snapshots"></div><button id="clear-backups">清空本机快照</button>
+  <section id="pg-panel" hidden>
+    <h3>额外备份 · PostgreSQL</h3>
+    <p class="detail">与上方工作数据分开，范围与“导出全部”相同。只保留最新一份备份，恢复时会新增房间。此电脑上的其他本地程序也可能访问备份。</p>
+    <div class="archive-tools"><button id="pg-save">保存到数据库</button><button id="pg-load" disabled>预览并恢复</button></div>
+    <label class="check"><input type="checkbox" id="pg-auto">变更后自动保存到数据库</label>
+    <p class="detail" id="pg-status" role="status"></p>
+  </section>
   <div id="restore-preview" hidden><p id="restore-detail"></p><div class="dialog-actions"><button id="dismiss-import">取消</button><button id="confirm-import" class="primary">确认导入</button></div></div>
   <p id="backup-status" role="status"></p>
 </dialog>
@@ -343,7 +363,7 @@
     <button data-open="open-usage"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#meter"/></svg>用量与费用</span></button>
     <button data-open="voice"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#sound"/></svg>语音设置</span></button>
     <button data-open="appointments"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#calendar"/></svg>约定与提醒</span></button>
-    <button data-open="open-backup"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg>备份与恢复</span></button>
+    <button data-open="open-backup" title="数据存储与迁移"><span><svg class="glyph" aria-hidden="true"><use href="./icons.svg#backup"/></svg>备份与恢复</span></button>
   </nav>
   <form id="settings-form">
     <div class="dialoghead"><h2 id="settings-title">DeepSeek 设置</h2><button type="button" class="icon close" aria-label="关闭">×</button></div>
@@ -623,5 +643,5 @@
   </section>
   <p id="import-error" class="form-error" role="alert"></p>
 </dialog>
-<script type="module" src="./app.js?v=20261214-dm"></script>
+<script type="module" src="./app.js?v=20261214-store"></script>
 </body></html>

@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {yuan} from './billing.js?v=20261212-pace';
 const THINKING_KEY = 'weizuo.thinking';
 const MAX_ROUNDS = 60;

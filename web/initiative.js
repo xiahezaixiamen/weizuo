@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {dailySpend} from './usage.js?v=20261212-pace';
 import {yuan} from './billing.js?v=20261212-pace';
 import {inHours, pickStarter, atmosphere, unfinished} from './rhythm.js';

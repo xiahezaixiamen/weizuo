@@ -1,3 +1,4 @@
+import {store as localStorage, postgres} from './database.js';
 // The synchronous tail keeps recent sends durable even when a tab closes during
 // compaction. Publish references only after the IndexedDB transaction commits.
 const pageSize=256;
@@ -66,6 +67,7 @@ export function expandHistory(value) {
   return value?.pages && Array.isArray(value.tail) ? value.pages.flatMap(get).concat(value.tail) : value;
 }
 export async function packHistory(messages, pages=[]) {
+  if (postgres) return messages;
   const tail=messages.slice(pages.length*pageSize);
   if (tail.length<pageSize+64) return pages.length ? {pages,tail} : tail;
   const chunks=[];
@@ -85,7 +87,7 @@ export function writeHistory(key,messages) {
   const tail=pages.length ? messages.slice(pages.length*pageSize) : messages;
   const raw=JSON.stringify(pages.length ? {pages,tail} : tail);
   localStorage.setItem(key,raw);
-  if (tail.length<pageSize+64 || archiving.has(key)) return;
+  if (postgres || tail.length<pageSize+64 || archiving.has(key)) return;
   archiving.add(key);
   packHistory(messages,pages).then(result=>{
     try {
@@ -104,7 +106,7 @@ export function removeHistory(key) {
 }
 
 export async function packProfile(p) {
-  if (!p?.seen || p.seen.length<14*1000 || p.indexPage) return p;
+  if (postgres || !p?.seen || p.seen.length<14*1000 || p.indexPage) return p;
   const data=new Uint32Array(p.seen.length/7);
   for (let i=0;i<data.length;i++) data[i]=parseInt(p.seen.slice(i*7,i*7+7),36);
   const [indexPage]=await put([data]);

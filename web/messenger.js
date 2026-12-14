@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {historyKey} from './library.js?v=20261214-circle';
 
 const $ = id => document.getElementById(id);

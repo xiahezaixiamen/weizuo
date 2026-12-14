@@ -325,3 +325,9 @@ dialog :is(textarea,input:not([type=checkbox]),select) { border-radius:7px; bord
   #welcome-faces { display:none; }
   .rail { padding-block:6px; gap:4px; }
 }
+#store-panel {padding:16px;margin:12px 0 18px;background:var(--soft,#f1f6f5);border-radius:14px}
+#store-panel [hidden],#store-warning[hidden] {display:none}
+#store-panel .archive-tools {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+#store-code {display:block;width:100%;margin-top:6px;padding:9px}
+#store-status:not(:empty) {display:block;margin-top:10px}
+#store-warning {position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;background:#872f24;color:white;padding:12px;border-radius:10px}

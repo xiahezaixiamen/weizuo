@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {socialMemory} from './relations.js?v=20261212-life';
 import {expandHistory} from './storage.js';
 

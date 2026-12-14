@@ -1,3 +1,4 @@
+import {store as localStorage} from './database.js';
 import {initMessenger} from './messenger.js?v=20261214-dm';
 import {initPlay,skillText} from './play.js';
 import {limits,meter,reserve,pooled} from './limits.js';
